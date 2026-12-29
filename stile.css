@@ -1,6 +1,6 @@
 @font-face{font-family:Montserrat;src:url(caratteri/montserrat.woff2) format('woff2');font-weight:100 900;font-display:swap}
 :root{color-scheme:light dark;
-  --carta:light-dark(#fff,#04171e);--ink:light-dark(#0d2832,#e8f5f9);--tenue:light-dark(#48656f,#9fbfca);
+  --carta:light-dark(#fff,#04171e);--ink:light-dark(#0d2832,#e8f5f9);--tenue:light-dark(#48656f,#9fbfca);--etichetta:light-dark(#2c5f70,#a9cfdb);
   --blu:light-dark(#007396,#3fbfe3);--filo:light-dark(#004d6426,#e8f5f926);--tavolo:light-dark(#dbe8ed,#020d11);
   --lieve:light-dark(#e4f3f9,#0b2d3a);--vetro:light-dark(#ffffffd9,#0b2733d9);
   --vento:linear-gradient(135deg,#00a3d3,#007396 52%,#004d64);
@@ -25,6 +25,7 @@ button,.tasto{display:inline-flex;align-items:center;justify-content:center;gap:
 button:active,.tasto:active{scale:.94;transition-duration:.08s}
 button:disabled{opacity:.38;cursor:default;scale:1}
 svg{flex:none;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.pieno{fill:var(--pieno,none)} /* le icone delle barre hanno un velo di colore dentro */
 .primo{background:#007396 var(--vento);color:#fff;box-shadow:inset 0 1px 0 #ffffff52,0 8px 20px -8px #007396cc}
 .tondo{width:44px;min-height:44px;padding:0;background:none;color:inherit;flex:none}
 :focus-visible{outline:3px solid var(--blu);outline-offset:2px}
@@ -32,11 +33,12 @@ svg{flex:none;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:
 
 /* barra flottante */
 .dock{position:sticky;z-index:4;bottom:var(--sotto);align-self:center;display:flex;align-items:center;gap:4px;width:min(440px,calc(100% - 24px));margin:14px auto var(--sotto);padding:7px;border-radius:30px;background:var(--vetro);backdrop-filter:blur(20px) saturate(1.7);-webkit-backdrop-filter:blur(20px) saturate(1.7);box-shadow:var(--alza),inset 0 0 0 1px light-dark(#ffffff,#ffffff1c)}
-.dock button{flex:1;flex-direction:column;gap:2px;min-height:54px;padding:4px 2px;border-radius:23px;background:none;font-size:13px;line-height:1.2}
-.dock .primo{flex:1.7;flex-direction:row;gap:8px;font-size:16px;background:#007396 var(--vento)}
+.dock button{flex:1;flex-direction:column;gap:2px;min-height:54px;padding:4px 2px;border-radius:23px;background:none;color:var(--etichetta);font-size:13px;font-weight:500;line-height:1.2}
+.dock button:not(.primo)>svg{width:25px;height:25px;color:var(--blu);stroke-width:1.65;--pieno:color-mix(in srgb,currentColor 20%,transparent)}
+.dock .primo{flex:1.7;flex-direction:row;gap:8px;color:#fff;font-size:16px;font-weight:600;background:#007396 var(--vento)}
 .dock .tondo{flex:none;width:48px;min-height:48px}
 .tre{width:min(360px,calc(100% - 32px));margin-top:44px}
-.scatto{position:relative;justify-content:flex-end}
+.dock .scatto{position:relative;justify-content:flex-end;color:var(--blu);font-weight:600}
 .scatto i{position:absolute;bottom:24px;display:grid;place-items:center;width:76px;height:76px;border-radius:50%;background:var(--vento);color:#fff;box-shadow:inset 0 1px 1px #ffffff80,0 12px 26px -8px #00617fd9,0 0 0 6px var(--carta)}
 .scatto i::before{content:'';position:absolute;inset:5px;border-radius:50%;background:conic-gradient(#fff0 0 35%,#ffffffd9 60%,#fff0 62% 82%,#ffffff8c 98%,#fff0);-webkit-mask:radial-gradient(closest-side,#0000 calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(closest-side,#0000 calc(100% - 3px),#000 calc(100% - 2px));animation:gira 7s linear infinite}
 .scatto svg{width:32px;height:32px}
@@ -178,8 +180,8 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bor
 
 /* ---------- Firma, voce, composizione, fotocamera ---------- */
 #doc-attrezzi{justify-content:flex-start;gap:8px;padding:14px var(--g) 0}
-#doc-attrezzi i{background:var(--lieve);color:var(--blu)}
-#doc-attrezzi button{flex:0 0 84px;font-size:14px}
+#doc-attrezzi i{background:var(--lieve);color:var(--blu);--pieno:color-mix(in srgb,currentColor 20%,transparent)}
+#doc-attrezzi button{flex:0 0 84px;color:var(--etichetta);font-size:14px;font-weight:500}
 .fissa{position:fixed;left:0;right:0;z-index:6;margin-top:0}
 #firma-barra:not([hidden])~#avviso{bottom:calc(110px + var(--sotto))}.parla #avviso{bottom:calc(158px + var(--sotto))}
 .parla .vista .dock{visibility:hidden}
@@ -214,7 +216,7 @@ dialog .riga .colori [aria-checked=true]{box-shadow:0 0 0 2.500px var(--blu)}
 #voce button{flex:0 1 52px;min-width:44px;padding:0;min-height:48px;font-size:15px}#voce #voce-via{color:#fff;width:60px;min-height:54px;border-radius:27px}#voce-ritmo{font-variant-numeric:tabular-nums}
 .segni .voce{background:#8edcf5;border-radius:4px}.notte .segni .voce{background:#00566f}
 .foglio.detta .vedi{outline:4px solid #00a3d3;outline-offset:4px}
-#titolo-doc{padding:22px var(--g) 0;justify-content:space-between}#titolo-doc h2{margin:0;font-size:17px}#titolo-doc button{min-height:44px;padding:6px 16px;font-size:15px}
+#titolo-doc{padding:22px var(--g) 0;justify-content:space-between}#titolo-doc h2{margin:0;font-size:17px}#titolo-doc button svg{color:var(--blu);--pieno:color-mix(in srgb,currentColor 20%,transparent)}#titolo-doc button{color:var(--etichetta);min-height:44px;padding:6px 16px;font-size:15px}
 #componi{overflow-x:clip}#componi .fascia p{margin:0;max-width:52ch}#componi h1{font-size:27px}
 #fogli{grid-template-columns:repeat(auto-fill,minmax(min(100px,28%),1fr));gap:16px 14px;margin-bottom:auto}
 .tassello{position:relative;display:block;min-height:0;padding:0;border-radius:14px;background:none;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:opacity .2s}
