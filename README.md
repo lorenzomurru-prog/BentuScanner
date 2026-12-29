@@ -6,6 +6,7 @@ Scanner di documenti e lettore di PDF per il telefono, libero e senza pubblicit�
 
 <p>
 <img src="immagini/inizio.png" width="240" alt="Schermata iniziale con il pulsante Installa l'app">
+<img src="immagini/archivio.png" width="240" alt="I documenti come schede colorate, una sull'altra, con le scadenze in giallo">
 <img src="immagini/ritaglio.png" width="240" alt="Bordi del foglio trovati sulla foto">
 <img src="immagini/documento.png" width="240" alt="Documento con la scadenza trovata e il pulsante Condividi">
 <img src="immagini/firma.png" width="240" alt="Una firma a mano messa su un PDF">
@@ -48,7 +49,7 @@ Apri **https://lorenzomurru-prog.github.io/BentuScanner/** dal telefono e tocca 
 - Finora è stata provata solo con foto generate al computer. Su 119 foto casuali di prova ha trovato i quattro angoli entro 5 pixel in 100 casi. Gli errori capitano soprattutto su tovaglie a quadri e su tessere con una fascia colorata.
 - Le scadenze si riconoscono da parole come «scadenza» o «entro il» vicine a una data: controlla sempre il giorno prima di salvarlo.
 - L'archivio sta nel browser: se cancelli i dati del browser spariscono anche le scansioni. Salva in PDF quello che vuoi conservare.
-- Su iPhone e iPad il sistema non permette a un'app web di comparire nel menu Condividi: il PDF si apre dal pulsante **Apri PDF**.
+- Su iPhone e iPad il sistema non permette a un'app web di comparire nel menu Condividi: il PDF si apre dall'app, con **+** e poi **Apri PDF**.
 - Lo scatto automatico è stato provato con un video, non ancora con la fotocamera di un telefono.
 - La firma è l'immagine di una firma a mano, non una firma digitale con certificato. Se il PDF ne aveva già una digitale, nella copia non è più valida.
 - Unendo i PDF, segnalibri e moduli compilabili possono andare persi. I PDF il cui autore ha vietato modifiche o copia non si firmano e non si uniscono.

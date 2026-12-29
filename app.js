@@ -169,7 +169,7 @@ let senzaCamera = false;
 const dalVivoPossibile = () => !dentroClaude && !senzaCamera && Scatto.possibile();
 const tocco = () => { try { navigator.vibrate?.(8); } catch { /* non c'è su iPhone */ } };
 for (const [k, id] of [['foto', 'file-foto'], ['galleria', 'file-galleria'], ['pdf', 'file-pdf']]) {
-  for (const b of document.querySelectorAll(`[data-${k}]`)) b.onclick = () => { tocco(); if (k === 'foto' && dalVivoPossibile()) vai('camera-' + (docAperto?.id || 'nuova')); else $(id).click(); };
+  for (const b of document.querySelectorAll(`[data-${k}]`)) b.onclick = () => { tocco(); b.closest('dialog')?.close(); if (k === 'foto' && dalVivoPossibile()) vai('camera-' + (docAperto?.id || 'nuova')); else $(id).click(); };
   $(id).onchange = async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) await ricevi(f); };
 }
 // foto e PDF possono arrivare insieme: dai pulsanti, trascinati, incollati o da un'altra app
@@ -213,7 +213,11 @@ async function mostra() {
   if (d && (tipo === 'doc' || tipo === 'leggi') && (d.tipo === 'pdf') !== (tipo === 'leggi')) return vai((d.tipo === 'pdf' ? 'leggi-' : 'doc-') + id, true);
   // il foglio che resta in vista fra una schermata e l'altra
   const legame = (p || pagAperta)?.id || capo(d || docAperto || pdfAperto), prima = vistaOra;
-  const segna = (v, si) => { const e = legame && v && $(v).querySelector(`[data-foglio="${legame}"]`); if (e) e.style.viewTransitionName = si ? 'foglio' : ''; return e; };
+  const apre = [prima, tipo].includes('archivio') && [prima, tipo].some(v => v === 'doc' || v === 'leggi');
+  const segna = v => {
+    const e = legame && v && $(v).querySelector(`[data-foglio="${legame}"]`), s = apre && (v === 'archivio' ? e?.closest('.carta') : $(v)), presi = [[e, 'foglio'], [s, 'scheda']].filter(([x]) => x);
+    for (const [x, nome] of presi) x.style.viewTransitionName = nome; return () => { for (const [x] of presi) x.style.viewTransitionName = ''; };
+  };
   const cambia = () => {
     primaDiQui = qui; qui = tipo === 'archivio' ? tipo : tipo + '-' + id;
     const lasciato = pdfAperto; Voce.ferma(); if (prima === 'leggi') lasciaLettore(); if (prima === 'camera') Scatto.spegni(); if (prima === 'componi') lasciaComponi();
@@ -221,18 +225,19 @@ async function mostra() {
     if (lasciato?.provvisorio && lasciato.id !== d?.id) buttaDoc(lasciato);
     const vecchi = indirizzi; indirizzi = []; setTimeout(() => vecchi.forEach(u => URL.revokeObjectURL(u)), 1500);
     for (const v in VISTE) $(v).hidden = v !== tipo;
+    if (d) $('doc').dataset.tinta = $('leggi').dataset.tinta = tintaDi(d.id); coloraBarra();
     scrollTo(0, 0);
     return { archivio: mostraArchivio, doc: mostraDoc, leggi: mostraLeggi, componi: () => mostraComponi(id), camera: () => mostraCamera(), pagina: mostraPagina, ritaglio: mostraRitaglio }[tipo]();
   };
   if (!document.startViewTransition || calma.matches || document.hidden || !prima || prima === tipo) return cambia();
   document.documentElement.dataset.verso = VISTE[tipo] >= VISTE[prima] ? 'avanti' : 'indietro';
-  const vecchio = segna(prima, true); let lavoro, nuovo;
+  const vecchio = segna(prima); let lavoro, nuovo;
   const t = document.startViewTransition(async () => {
     lavoro = cambia(); lavoro.catch(() => {});
     await Promise.race([lavoro, new Promise(r => setTimeout(r, 220))]);
-    if (vecchio) vecchio.style.viewTransitionName = ''; nuovo = segna(tipo, true);
+    vecchio(); nuovo = segna(tipo);
   });
-  t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { if (nuovo) nuovo.style.viewTransitionName = ''; });
+  t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { nuovo?.(); });
   t.updateCallbackDone.then(() => { passaggio = { t, da: performance.now() }; }, () => {}); t.finished.catch(() => {}).then(() => { if (passaggio?.t === t) passaggio = null; });
   await t.updateCallbackDone; await lavoro;
 }
@@ -246,9 +251,16 @@ for (const b of document.querySelectorAll('[data-vai]')) b.onclick = () => vai(b
 const el = (tag, attr = {}, ...figli) => { const e = document.createElement(tag); for (const k in attr) k in e ? e[k] = attr[k] : e.setAttribute(k, attr[k]); e.append(...figli); return e; };
 const icona = n => { const t = document.createElement('template'); t.innerHTML = `<svg><use href="#i-${n}"/></svg>`; return t.content; };
 const quante = n => n === 1 ? '1 pagina' : n + ' pagine';
+// ogni documento ha il suo blu: lo ritrova quando si apre, e due schede vicine non lo hanno mai uguale
+const tinte = new Map(), sceglieTinta = id => [...id].reduce((t, c) => t * 31 + c.charCodeAt(0) >>> 0, 7) % 4, tintaDi = id => tinte.get(id) ?? sceglieTinta(id);
+function tingi(lista) { let prima = -1; for (const d of lista) { let t = sceglieTinta(d.id); if (t === prima) t = (t + 1) % 4; tinte.set(d.id, t); prima = t; } }
+// la barra del telefono prende il colore della schermata
+const barra = document.querySelector('meta[name=theme-color]'), buio = matchMedia('(prefers-color-scheme: dark)');
+function coloraBarra() { if (vistaOra) barra.content = getComputedStyle($(vistaOra)).backgroundColor; }
+buio.addEventListener('change', coloraBarra);
 
 /* Archivio */
-let docs = [], testi = new Map(), tipoMostrato = 'tutti';
+let docs = [], testi = new Map(), scade = new Map(), tipoMostrato = 'tutti';
 const TIPI = { tutti: 'Tutti', scansioni: 'Scansioni', pdf: 'PDF' };
 // un selettore a segmenti che comanda (e segue) una scelta
 function segmenti(contenitore, voci, ora, scegli) {
@@ -261,21 +273,24 @@ async function mostraArchivio() {
   testi = new Map([...pagine.filter(p => p.testo).map(p => [p.id, p.testo.toLowerCase()]), ...docs.filter(d => d.testo).map(d => [d.id, d.testo.toLowerCase()])]);
   if (mio !== giro) return;
   const pieno = docs.length > 0, misti = docs.some(d => d.tipo === 'pdf') && docs.some(d => d.tipo !== 'pdf');
-  $('vuoto').hidden = pieno; $('cerca-riga').hidden = $('dove').hidden = !pieno; $('tipi').hidden = !misti; $('titolo-doc').hidden = docs.length < 2; if (!misti) tipoMostrato = 'tutti';
+  $('vuoto').hidden = pieno; $('cerca-apri').hidden = $('dove').hidden = !pieno; $('tipi').hidden = !misti; $('unisci').disabled = docs.length < 2; if (!misti) tipoMostrato = 'tutti'; if (!pieno) chiudiCerca();
   const scegli = k => { tipoMostrato = k; segmenti($('tipi'), TIPI, k, scegli); elencoDoc(); }; segmenti($('tipi'), TIPI, tipoMostrato, scegli);
   const date = new Map(), metti = (d, g) => { if (d && !d.nascosti?.includes(g)) date.set(d.id + g, { d, g }); }, oggi = oggiIso();
   for (const p of pagine) if (p.parole && diChi.has(p.id)) for (const g of trovaScadenze(p.parole, p.rw / p.rh)) metti(diChi.get(p.id), g);
   for (const d of docs) for (const [g] of d.scadenze || []) if (g >= oggi) metti(d, g);
-  mostraProssime([...date.values()].sort((a, b) => a.g < b.g ? -1 : 1).slice(0, 8), oggi);
+  const voci = [...date.values()].sort((a, b) => a.g < b.g ? -1 : 1); scade = new Map(voci.map(v => [v.d.id, v.g]).reverse());
+  // le prime schede mostrano già la loro scadenza: in alto vanno quelle dei documenti più in basso
+  mostraProssime(voci.filter(v => docs.indexOf(v.d) > 2).slice(0, 8), oggi);
   await elencoDoc();
 }
 const oggiIso = () => { const o = new Date(), due = n => String(n).padStart(2, '0'); return `${o.getFullYear()}-${due(o.getMonth() + 1)}-${due(o.getDate())}`; };
+const bollo = g => { const x = new Date(g + 'T12:00'); return el('time', { dateTime: g }, el('b', { textContent: x.getDate() }), x.toLocaleDateString('it-IT', { month: 'short' })); };
 function mostraProssime(voci, oggi) {
   $('prossime').hidden = !voci.length;
   $('prossime').lastElementChild.replaceChildren(...voci.map(({ d, g }) => {
     const giorno = new Date(g + 'T12:00'), n = Math.round((giorno - new Date(oggi + 'T12:00')) / 864e5);
     return el('button', { className: 'data', onclick: () => vai((d.tipo === 'pdf' ? 'leggi-' : 'doc-') + d.id) },
-      el('time', { dateTime: g }, el('b', { textContent: giorno.getDate() }), giorno.toLocaleDateString('it-IT', { month: 'short' })),
+      bollo(g),
       el('span', {}, el('b', { textContent: d.nome }), el('small', { textContent: n === 0 ? 'Scade oggi' : n === 1 ? 'Scade domani' : n < 90 ? `Scade tra ${n} giorni` : 'Scade nel ' + giorno.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }) })));
   }));
 }
@@ -283,35 +298,51 @@ const bloccato = () => { const s = icona('lucchetto').firstChild; s.classList.ad
 async function elencoDoc() {
   const q = $('cerca').value.trim().toLowerCase(), mio = giro;
   const trovati = docs.filter(d => (tipoMostrato === 'tutti' || (d.tipo === 'pdf') === (tipoMostrato === 'pdf')) && (!q || d.nome.toLowerCase().includes(q) || testi.get(d.id)?.includes(q) || d.pagine.some(p => testi.get(p)?.includes(q))));
-  const carte = await Promise.all(trovati.map(async d => {
-    const pdf = d.tipo === 'pdf', id = capo(d), n = pdf ? d.quante : d.pagine.length, u = id ? await vista(id + '-m') : '';
-    const foglio = el('i', { 'data-foglio': id || '' }, ...(u ? [el('img', { alt: '', src: u })] : d.protetto ? [bloccato()] : []), ...(pdf ? [el('em', { textContent: 'PDF' })] : []));
-    return el('button', { className: 'carta' + (n > 1 ? ' piu' : ''), onclick: () => vai((pdf ? 'leggi-' : 'doc-') + d.id) }, foglio, el('b', { textContent: d.nome }), el('small', { textContent: (n ? quante(n) + ', ' : '') + dataBreve(d.agg) }));
+  tingi(trovati);
+  const carte = await Promise.all(trovati.map(async (d, i) => {
+    const pdf = d.tipo === 'pdf', id = capo(d), n = pdf ? d.quante : d.pagine.length, u = id ? await vista(id + '-m') : '', g = scade.get(d.id);
+    const foglio = el('i', { 'data-foglio': id || '' }, ...(u ? [el('img', { alt: '', src: u })] : d.protetto ? [bloccato()] : []));
+    const c = el('button', { className: 'carta' + (n > 1 ? ' piu' : ''), 'data-tinta': tintaDi(d.id), onclick: () => vai((pdf ? 'leggi-' : 'doc-') + d.id) },
+      el('span', {}, el('b', { textContent: d.nome }), el('small', { textContent: [pdf && 'PDF', n && quante(n), dataBreve(d.agg)].filter(Boolean).join(', ') })), foglio, ...(g ? [bollo(g)] : []));
+    if (g) c.lastChild.setAttribute('aria-label', 'Scade il ' + dataLunga(g)); c.style.setProperty('--i', Math.min(i, 8)); return c;
   }));
   if (mio !== giro) return;
   $('elenco').replaceChildren(...carte);
+  if (carte.length) setTimeout(() => $('elenco').classList.remove('entra'), 1200); // l'ingresso a ventaglio si vede solo all'apertura
   $('nessuno').hidden = !q || trovati.length > 0;
 }
 $('cerca').oninput = elencoDoc;
+const chiudiCerca = () => { $('cerca-zona').hidden = true; $('cerca-apri').setAttribute('aria-expanded', false); $('cerca').value = ''; tipoMostrato = 'tutti'; };
+$('cerca-apri').onclick = () => { tocco(); if ($('cerca-zona').hidden) { $('cerca-zona').hidden = false; $('cerca-apri').setAttribute('aria-expanded', true); $('cerca').focus(); } else { chiudiCerca(); mostraArchivio(); } };
+$('cerca').onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); $('cerca-apri').click(); $('cerca-apri').focus(); } };
+$('piu').onclick = () => { tocco(); $('aggiungi-finestra').showModal(); $('aggiungi-testa').focus(); };
 
 /* Documento */
 async function mostraDoc() {
   const d = docAperto, mio = giro;
-  $('doc-nome').value = d.nome;
+  $('doc-nome').value = d.nome; adattaNome(); $('opzioni').open = false;
   $('doc-info').textContent = quante(d.pagine.length) + ', ' + dataBreve(d.creato);
   $('pdf').disabled = $('pdf-condividi').disabled = !d.pagine.length;
   $('pdf-formato').value = d.formato || localStorage.formato || 'a4'; if (!$('pdf-formato').value) $('pdf-formato').value = 'a4';
   segnaScelte();
   anticipaPdf(); mostraConsigli();
   const carte = await Promise.all(d.pagine.map(async (id, n) => {
-    const sposta = (di, nome, ic) => el('button', { className: 'tondo', 'aria-label': `Sposta pagina ${n + 1} ${nome}`, disabled: !d.pagine[n + di], onclick: async () => { [d.pagine[n], d.pagine[n + di]] = [d.pagine[n + di], d.pagine[n]]; await salvaDoc(d); mostraDoc(); } }, icona(ic));
+    const sposta = (di, nome, ic) => el('button', { className: 'tondo', 'aria-label': `Sposta pagina ${n + 1} ${nome}`, disabled: !d.pagine[n + di], onclick: async () => { [d.pagine[n], d.pagine[n + di]] = [d.pagine[n + di], d.pagine[n]]; await salvaDoc(d); await mostraDoc(); centra(id); } }, icona(ic));
     return el('div', { className: 'foglio' }, el('button', { className: 'vedi', 'data-foglio': id, 'aria-label': 'Apri pagina ' + (n + 1), onclick: () => vai('pagina-' + id) }, el('img', { alt: '', src: await vista(id + '-m') })),
       el('div', {}, sposta(-1, 'indietro', 'indietro'), el('span', { textContent: n + 1 }), sposta(1, 'avanti', 'avanti')));
   }));
-  if (mio === giro) $('pagine').replaceChildren(...carte);
+  if (mio !== giro) return;
+  $('pagine').replaceChildren(...carte); misuraPagine(); const da = /^pagina-(.+)/.exec(primaDiQui)?.[1]; if (da) centra(da);
 }
-$('doc-nome').oninput = () => { docAperto.nome = $('doc-nome').value.trim() || 'Senza nome'; docAperto.auto = false; salvaDoc(docAperto); };
-$('doc-nome').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+const centra = id => { const f = $('pagine').querySelector(`[data-foglio="${id}"]`)?.parentNode; if (f) $('pagine').scrollLeft = f.offsetLeft - ($('pagine').clientWidth - f.offsetWidth) / 2; };
+// i fogli prendono tutta l'altezza che resta fra il titolo e i tasti
+const misuraPagine = () => { const p = $('pagine'); p.style.setProperty('--w', p.clientWidth + 'px'); p.style.setProperty('--h', p.clientHeight + 'px'); };
+new ResizeObserver(misuraPagine).observe($('pagine'));
+// il nome lungo va a capo
+const adattaNome = () => { const n = $('doc-nome'); n.style.height = 'auto'; n.style.height = n.scrollHeight + 'px'; };
+$('doc-nome').oninput = () => { adattaNome(); docAperto.nome = $('doc-nome').value.replace(/\s+/g, ' ').trim() || 'Senza nome'; docAperto.auto = false; salvaDoc(docAperto); };
+$('doc-nome').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } };
+const riadatta = () => { if (vistaOra === 'doc') adattaNome(); }; addEventListener('resize', riadatta); document.fonts?.ready.then(riadatta);
 async function buttaPagina(id) { for (const s of ['-o', '-r', '-m']) await Archivio.togli('file', id + s); await Archivio.togli('pagine', id); }
 async function buttaDoc(d) { for (const p of d.pagine) await buttaPagina(p); if (d.tipo === 'pdf') for (const s of ['-pdf', '-m']) await Archivio.togli('file', d.id + s); await Archivio.togli('documenti', d.id); }
 $('doc-elimina').onclick = () => eliminaDoc(docAperto);
@@ -501,7 +532,7 @@ $('rit-fatto').onclick = () => conAttesa('Raddrizzo la pagina', async () => {
 let lettore = null, codaTesto = [], leggendo = null;
 const testoAttivo = () => localStorage.testo !== 'no';
 $('pdf-testo').checked = testoAttivo();
-$('pdf-testo').onchange = e => { localStorage.testo = e.target.checked ? 'si' : 'no'; anticipaPdf(); };
+$('pdf-testo').onchange = e => { localStorage.testo = e.target.checked ? 'si' : 'no'; segnaScelte(); anticipaPdf(); };
 function avviaLettore() {
   return lettore ||= (async () => {
     const qui = f => new URL('testo/' + f, document.baseURI).href;
@@ -590,9 +621,22 @@ async function archiviaPdf(f, altro = {}) {
 const scriviDoc = d => Archivio.scrivi('documenti', d.id, d); // senza cambiarne la data
 let timerPosto = 0, altezzaPrima = 0;
 const immergi = si => $('leggi').classList.toggle('immersa', si && $('firma-barra').hidden && $('voce').hidden && $('leggi-ricerca').hidden && !$('leggi').querySelector('.vetro :focus,.lettura :focus-visible'));
-function segnaPagina(n, tot) { $('leggi-pagina').textContent = `${n} di ${tot}`; $('leggi-vai').max = tot; $('leggi-vai').value = n; $('leggi-vai').hidden = tot < 2; }
+function segnaPagina(n, tot) {
+  $('leggi-pagina').textContent = `${n} di ${tot}`; $('leggi-vai').max = tot; $('leggi-vai').value = n; $('leggi-vai').hidden = tot < 2;
+  const s = $('striscia'), b = s.children[n - 1]; s.querySelector('[aria-current]')?.removeAttribute('aria-current'); if (!b) return;
+  b.setAttribute('aria-current', 'page'); const x = b.offsetLeft - (s.clientWidth - b.offsetWidth) / 2; s.scrollTo({ left: x, behavior: calma.matches || Math.abs(x - s.scrollLeft) > 600 ? 'instant' : 'smooth' });
+}
+// miniature in fondo al lettore: si disegnano una alla volta, solo quelle in vista
+let codaStriscia = Promise.resolve();
+const spiaStriscia = new IntersectionObserver(voci => { for (const { target: b, isIntersecting } of voci) { b.vicina = isIntersecting; if (isIntersecting && !b.firstChild) codaStriscia = codaStriscia.then(async () => {
+  if (!b.vicina || b.firstChild || !b.isConnected || Lettore.quante < b.n) return; const c = await Lettore.tela(b.n, 150); if (b.isConnected) b.replaceChildren(c); }).catch(e => { if (b.isConnected) console.warn('Miniatura:', e.message); }); } }, { root: $('striscia'), rootMargin: '0px 120px' });
+function preparaStriscia(tot) {
+  spiaStriscia.disconnect(); $('striscia').hidden = tot < 2;
+  $('striscia').replaceChildren(...Array.from({ length: tot < 2 ? 0 : tot }, (_, i) => { const b = el('button', { 'aria-label': 'Pagina ' + (i + 1), onclick: () => { tocco(); Lettore.vaiA(i + 1); } }); b.n = i + 1; return b; }));
+  segnaPagina(Lettore.posto()?.n || 1, tot); const mio = giro; setTimeout(() => { if (mio === giro) for (const b of $('striscia').children) spiaStriscia.observe(b); }, 350);
+}
 function ricordaPosto() { clearTimeout(timerPosto); timerPosto = 0; const d = pdfAperto, q = Lettore.posto(); if (d && q) { d.posto = q; scriviDoc(d); } }
-function lasciaLettore() { clearTimeout(timerPosto); finisciFirma(); lettiOra.clear(); Lettore.chiudi(); $('leggi').classList.remove('immersa'); $('leggi-ricerca').hidden = true; $('leggi-cerca').setAttribute('aria-expanded', false); $('leggi-testo').value = $('leggi-esito').value = ''; }
+function lasciaLettore() { clearTimeout(timerPosto); finisciFirma(); lettiOra.clear(); spiaStriscia.disconnect(); $('striscia').replaceChildren(); Lettore.chiudi(); $('leggi').classList.remove('immersa'); $('leggi-ricerca').hidden = true; $('leggi-cerca').setAttribute('aria-expanded', false); $('leggi-testo').value = $('leggi-esito').value = ''; }
 function chiediPassword(sbagliata) {
   return new Promise(ok => {
     const f = $('segreta'); let detta = null; $('attesa').hidden = true;
@@ -608,14 +652,15 @@ async function mostraLeggi() {
   const lento = setTimeout(() => { if (mio === giro) { $('attesa').querySelector('b').textContent = 'Preparo il lettore'; $('attesa').hidden = false; } }, 700);
   try {
     const b = await Archivio.leggi('file', d.id + '-pdf'); if (!b) throw errore('Questo PDF non è più nell\'archivio.');
-    const r = await Lettore.apri(b, d.posto, { scorri: $('scorri'), rotolo: $('rotolo'), testa: 70, password: chiediPassword, pagina: segnaPagina,
+    const r = await Lettore.apri(b, d.posto, { scorri: $('scorri'), rotolo: $('rotolo'), testa: 76, password: chiediPassword, pagina: segnaPagina,
       tocco: () => immergi(!$('leggi').classList.contains('immersa')),
       scorre: y => { const di = y - altezzaPrima; if (Math.abs(di) > 14) { immergi(di > 0 && y > 160); altezzaPrima = y; } clearTimeout(timerPosto); timerPosto = setTimeout(ricordaPosto, 400); } });
     if (!r || mio !== giro) return;
+    preparaStriscia(r.pagine);
     if (d.quante !== r.pagine) { d.quante = r.pagine; d.protetto = r.protetto; await scriviDoc(d); }
     if (d.daFirmare) { delete d.daFirmare; iniziaFirma(); }
     // di un PDF con password non resta in giro né l'anteprima né il testo
-    if (!r.protetto) esaminaPdf(d, mio).catch(e => console.warn('PDF non esaminato:', e.message));
+    if (!r.protetto) esaminaPdf(d, mio).catch(e => { if (mio === giro) console.warn('PDF non esaminato:', e.message); });
   } catch (e) {
     if (mio !== giro) return; console.warn('PDF:', e.message);
     const rinuncia = e.message === 'rinuncia', rotto = e.name === 'InvalidPDFException';
@@ -774,7 +819,7 @@ function righeDi(parole) { const r = []; for (const [, , x0, y0, x1, y1] of paro
 $('doc-ascolta').onclick = () => {
   const d = docAperto;
   Voce.parti({ da: 1, quante: d.pagine.length, testo: async n => { const p = await leggiPag(d.pagine[n - 1]); if (!p?.parole) $('voce-frase').textContent = `Leggo la pagina ${n}…`; return (await leggiTesto(d.pagine[n - 1]))?.testo || ''; }, stato: statoVoce, fine: fineVoce, problema: problemaVoce,
-    frase: f => { $('voce-frase').textContent = f.t; [...$('pagine').children].forEach((e, i) => { const si = i === f.n - 1; if (si && !e.classList.contains('detta')) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); e.classList.toggle('detta', si); }); } });
+    frase: f => { $('voce-frase').textContent = f.t; [...$('pagine').children].forEach((e, i) => { const si = i === f.n - 1; if (si && !e.classList.contains('detta')) e.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); e.classList.toggle('detta', si); }); } });
 };
 $('voce-via').onclick = () => Voce.stato === 'pausa' ? Voce.riprendi() : Voce.pausa();
 $('voce-prima').onclick = () => Voce.salta(-1); $('voce-dopo').onclick = () => Voce.salta(1); $('voce-chiudi').onclick = () => Voce.ferma();
@@ -864,22 +909,22 @@ async function scegliDoc(titolo, nota, minimo, verbo) {
   $('file-unisci').onchange = async e => { const l = [...e.target.files]; e.target.value = ''; for (const x of l) try { const d = await archiviaPdf(x); if (!presi.includes(d.id)) presi.push(d.id); } catch (err) { avviso(err.umano || err.message); } await elenca(); };
   return new Promise(ok => { let si = false; $('scegli-si').onclick = () => { si = true; f.close(); }; f.onclose = () => { f.onclose = null; ok(si ? presi : []); }; });
 }
-$('unisci').onclick = async () => { const ids = await scegliDoc('Unisci documenti', 'Toccali nell\'ordine in cui li vuoi.', 2, 'Unisci'); if (ids.length > 1) vai('componi-' + ids.join('_')); else if (vistaOra === 'archivio') mostraArchivio(); };
+$('unisci').onclick = async () => { $('aggiungi-finestra').close(); const ids = await scegliDoc('Unisci documenti', 'Toccali nell\'ordine in cui li vuoi.', 2, 'Unisci'); if (ids.length > 1) vai('componi-' + ids.join('_')); else if (vistaOra === 'archivio') mostraArchivio(); };
 
 /* ---------- Fotocamera dal vivo ---------- */
 
 let scatti = [];
-const DETTO = { cerca: 'Inquadra il foglio', visto: 'Tieni fermo il telefono', fermo: 'Fermo così', scatta: 'Non muoverti', gira: 'Fatto. Gira pagina o tocca Fatto' };
-function contaScatti() { $('camera-fine').disabled = !scatti.length; $('camera-fine').querySelector('span').textContent = scatti.length ? `Fatto (${scatti.length})` : 'Fatto'; if (!scatti.length) $('camera-fine').firstChild.style.backgroundImage = ''; }
+const DETTO = { cerca: 'Inquadra il foglio', visto: 'Tieni fermo', fermo: 'Fermo così', scatta: 'Non muoverti', gira: 'Fatto, gira pagina' };
+function contaScatti() { $('camera-fine').disabled = !scatti.length; $('camera-fine').querySelector('span').textContent = scatti.length ? `Fatto (${scatti.length})` : 'Fatto'; if (!scatti.length) for (const i of $('camera-pila').children) i.style.backgroundImage = ''; }
 async function mostraCamera(riprende) {
-  const mio = giro; if (!riprende) { scatti = []; contaScatti(); } $('camera-guasto').hidden = true; $('camera-luce').hidden = true; $('camera-luce').setAttribute('aria-pressed', false); $('camera-stato').textContent = 'Accendo la fotocamera'; $('camera-auto').checked = Scatto.auto = localStorage.scattoAuto !== 'no';
+  const mio = giro; if (!riprende) { scatti = []; contaScatti(); } $('camera-guasto').hidden = true; $('camera-luce').hidden = true; $('camera-luce').setAttribute('aria-pressed', false); $('camera-stato').textContent = 'Un attimo'; $('camera-auto').checked = Scatto.auto = localStorage.scattoAuto !== 'no';
   const guasto = t => { senzaCamera = true; Scatto.spegni(); $('camera-stato').textContent = ''; $('camera-guasto').firstChild.textContent = t; $('camera-guasto').hidden = false; };
   try {
     const r = await Scatto.accendi($('camera-video'), $('camera-segni'), {
       trova: img => chiama('segui', { img }), persa: () => guasto('La fotocamera si è scollegata.'),
-      stato: (s, q = 0) => { const t = s === 'visto' && !Scatto.auto ? 'Tocca il pulsante per scattare' : s === 'gira' && !Scatto.auto ? 'Inquadra la pagina dopo o tocca Fatto' : DETTO[s]; if ($('camera-stato').textContent !== t) $('camera-stato').textContent = t; $('camera-scatta').style.setProperty('--q', q); },
+      stato: (s, q = 0) => { const t = s === 'visto' && !Scatto.auto ? 'Tocca per scattare' : s === 'gira' && !Scatto.auto ? 'Fatto, gira pagina' : DETTO[s]; if ($('camera-stato').textContent !== t) $('camera-stato').textContent = t; $('camera-scatta').style.setProperty('--q', q); },
       scatto: () => { tocco(); const l = $('camera-lampo'); l.classList.remove('via'); void l.offsetWidth; l.classList.add('via'); },
-      foto: b => { scatti.push(b); contaScatti(); const u = URL.createObjectURL(b); indirizzi.push(u); $('camera-fine').firstChild.style.backgroundImage = `url(${u})`; }
+      foto: b => { scatti.push(b); contaScatti(); const u = URL.createObjectURL(b); indirizzi.push(u); const [sotto, sopra] = $('camera-pila').children; sotto.style.backgroundImage = sopra.style.backgroundImage; sopra.style.backgroundImage = `url(${u})`; }
     });
     if (r && mio === giro) $('camera-luce').hidden = !r.luce;
   } catch (e) {
@@ -967,6 +1012,7 @@ for (const k of ['formato', 'qualita']) { const s = $('pdf-' + k); if (localStor
   anticipaPdf();
 }; }
 function segnaScelte() {
+  const detto = k => $('pdf-' + k).selectedOptions[0].textContent; $('opzioni-detto').textContent = `${detto('formato')}, qualità ${detto('qualita').toLowerCase()}${$('pdf-testo').checked ? ', ricercabile' : ''}`;
   for (const k of ['formato', 'qualita']) {
     const s = $('pdf-' + k); let g = s.nextElementSibling;
     if (!g) { g = el('div', { className: 'segmenti', role: 'radiogroup', 'aria-label': k === 'formato' ? 'Formato' : 'Qualità' }); s.after(g); s.hidden = true; }
