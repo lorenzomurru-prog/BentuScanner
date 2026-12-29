@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>BentuScanner</title>
-<meta name="claude:search" content="BentuScanner è uno scanner di documenti e un lettore di PDF per il telefono, libero e senza pubblicità, in stile CamScanner. Si fotografa un foglio e la pagina trova i bordi, lo raddrizza, toglie le ombre e crea un PDF ricercabile. Apre e legge i PDF con zoom, ricerca e lettura notturna, trova le scadenze per il calendario e tiene un archivio. Grafica in sfumature di blu petrolio con un ricciolo di vento.">
+<meta name="claude:search" content="BentuScanner è uno scanner di documenti e un lettore di PDF per il telefono, libero e senza pubblicità, in stile CamScanner. Trova i bordi del foglio, lo raddrizza, toglie le ombre e crea un PDF ricercabile. Apre i PDF, li firma con il dito, li unisce e ne riordina le pagine, li legge ad alta voce, trova le scadenze per il calendario. Grafica in sfumature di blu petrolio con un ricciolo di vento.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#007396">
 <link rel="manifest" href="manifest.webmanifest">
@@ -30,6 +30,16 @@
   <symbol id="i-tessera" viewBox="0 0 24 24"><rect x="5" y="2.500" width="14" height="19" rx="2.500"/><rect x="8" y="5.800" width="8" height="4.900" rx="1"/><rect x="8" y="13.300" width="8" height="4.900" rx="1"/></symbol>
   <symbol id="i-chiudi" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="i-lucchetto" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="3"/><path d="M8.300 10.500V7.700a3.700 3.700 0 0 1 7.400 0v2.800M12 14.300v2.400"/></symbol>
+  <symbol id="i-penna" viewBox="0 0 24 24"><path d="M4 20l1.200-4.800L15.700 4.700a2.100 2.100 0 0 1 3 0l.600.600a2.100 2.100 0 0 1 0 3L8.800 18.800zM13.700 6.700l3.600 3.600M13 20.500h7.500"/></symbol>
+  <symbol id="i-ascolta" viewBox="0 0 24 24"><path d="M4 10v4a1.500 1.500 0 0 0 1.500 1.500H8l4.200 3.300c.500.400 1.300 0 1.300-.700V5.900c0-.700-.800-1.100-1.300-.700L8 8.500H5.500A1.500 1.500 0 0 0 4 10zM16.500 9a4.200 4.200 0 0 1 0 6M18.800 6.500a7.700 7.700 0 0 1 0 11"/></symbol>
+  <symbol id="i-altro" viewBox="0 0 24 24"><path d="M5.500 12h.010M12 12h.010M18.500 12h.010" stroke-width="3.200"/></symbol>
+  <symbol id="i-unisci" viewBox="0 0 24 24"><rect x="3.500" y="3.500" width="10" height="12.500" rx="2.500"/><path d="M16.800 8h1.200a2.500 2.500 0 0 1 2.500 2.500V18a2.500 2.500 0 0 1-2.500 2.500h-5A2.500 2.500 0 0 1 10.500 19M8.500 7.300v5M6 9.800h5"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M8.500 5.500v13M15.500 5.500v13" stroke-width="3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.700v12.600c0 .800.900 1.300 1.600.900l9.700-6.300c.600-.400.600-1.300 0-1.700L9.600 4.800C8.900 4.400 8 4.900 8 5.700z" fill="currentColor"/></symbol>
+  <symbol id="i-torcia" viewBox="0 0 24 24"><path d="M12.800 3 5.500 13h5.700l-1 8L17.500 11h-5.700z"/></symbol>
+  <symbol id="i-telefono" viewBox="0 0 24 24"><rect x="6" y="2.500" width="12" height="19" rx="3"/><circle cx="12" cy="10" r="3"/><path d="M11 18.300h2"/></symbol>
+  <symbol id="i-scritta" viewBox="0 0 24 24"><path d="M5 7.500V5h14v2.500M12 5v14M9 19h6"/></symbol>
+  <symbol id="i-spunta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.300 2.800 2.700L16 9.500"/></symbol>
   <symbol id="i-cerca" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></symbol>
   <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.200A8.300 8.300 0 0 1 9.800 4 8.300 8.300 0 1 0 20 14.200z"/></symbol>
   <symbol id="i-piu" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -55,6 +65,7 @@
     </div>
   </header>
   <section id="prossime" hidden><h2>Prossime scadenze</h2><div class="scorri"></div></section>
+  <div id="titolo-doc" class="riga" hidden><h2>Documenti</h2><button id="unisci"><svg><use href="#i-unisci"/></svg>Unisci</button></div>
   <div id="tipi" class="segmenti" role="radiogroup" aria-label="Mostra" hidden></div>
   <div id="elenco" class="griglia"></div>
   <p id="nessuno" class="nota" hidden>Nessun documento corrisponde alla ricerca.</p>
@@ -71,6 +82,7 @@
   </header>
   <div id="consigli" class="consigli" hidden></div>
   <div id="pagine" class="griglia"></div>
+  <div class="attrezzi" id="doc-attrezzi"><button id="doc-firma"><i><svg><use href="#i-penna"/></svg></i>Firma</button><button id="doc-ascolta"><i><svg><use href="#i-ascolta"/></svg></i>Ascolta</button><button id="doc-unisci"><i><svg><use href="#i-unisci"/></svg></i>Unisci</button></div>
   <section class="opzioni">
     <div><label for="pdf-formato">Formato</label><select id="pdf-formato"><option value="a4">A4</option><option value="foglio">Come il foglio</option><option value="doppio">Fronte e retro</option></select></div>
     <div><label for="pdf-qualita">Qualità</label><select id="pdf-qualita"><option value="bassa">Leggera</option><option value="media" selected>Normale</option><option value="alta">Alta</option></select></div>
@@ -83,15 +95,31 @@
   <header class="testa vetro"><button class="tondo" data-vai="archivio" aria-label="Torna all'archivio"><svg><use href="#i-indietro"/></svg></button>
     <input id="leggi-nome" aria-label="Nome del documento" autocomplete="off" spellcheck="false">
     <button class="tondo" id="leggi-cerca" aria-label="Cerca nel PDF" aria-expanded="false"><svg><use href="#i-cerca"/></svg></button>
-    <button class="tondo" id="leggi-elimina" aria-label="Togli il PDF dall'archivio"><svg><use href="#i-cestino"/></svg></button>
+    <button class="tondo" id="leggi-altro" aria-label="Altre azioni" aria-haspopup="dialog"><svg><use href="#i-altro"/></svg></button>
     <div id="leggi-ricerca" hidden><input id="leggi-testo" type="search" placeholder="Cerca nel PDF" aria-label="Cerca nel PDF" enterkeyhint="search"><output id="leggi-esito"></output>
       <button class="tondo" id="leggi-prima" aria-label="Risultato precedente"><svg><use href="#i-indietro"/></svg></button><button class="tondo" id="leggi-dopo" aria-label="Risultato successivo"><svg><use href="#i-avanti"/></svg></button></div>
   </header>
   <div id="scorri" tabindex="0" aria-label="Pagine del PDF"><div id="leggi-consigli" class="consigli" hidden></div><div id="rotolo"></div></div>
-  <nav class="dock lettura" aria-label="Lettura"><button class="tondo" id="leggi-notte" aria-label="Lettura notturna" aria-pressed="false"><svg><use href="#i-luna"/></svg></button>
+  <nav class="dock lettura" id="leggi-dock" aria-label="Lettura"><button id="leggi-firma"><svg><use href="#i-penna"/></svg>Firma</button><button id="leggi-ascolta"><svg><use href="#i-ascolta"/></svg>Ascolta</button>
     <button class="tondo zoom" id="leggi-meno" aria-label="Riduci"><svg><use href="#i-meno"/></svg></button><button class="tondo zoom" id="leggi-piu" aria-label="Ingrandisci"><svg><use href="#i-piu"/></svg></button>
     <label id="leggi-scorrimento"><output id="leggi-pagina"></output><input id="leggi-vai" type="range" min="1" value="1" aria-label="Vai alla pagina"></label>
     <button class="primo" id="leggi-condividi"><svg><use href="#i-condividi"/></svg><span>Condividi</span></button></nav>
+</main>
+
+<main id="componi" class="vista" hidden>
+  <header class="fascia"><div class="riga"><button class="tondo" id="componi-indietro" aria-label="Indietro"><svg><use href="#i-indietro"/></svg></button><span id="componi-info"></span></div><h1>Componi il PDF</h1>
+    <p>Tieni premuto un foglio e trascinalo per spostarlo. Toccane uno o più per ruotarli o toglierli.</p></header>
+  <div id="fogli" class="griglia"></div>
+  <nav class="dock" aria-label="Composizione"><button id="componi-aggiungi"><svg><use href="#i-piu"/></svg>Aggiungi</button><button id="componi-ruota" disabled><svg><use href="#i-ruota"/></svg>Ruota</button><button id="componi-togli" disabled><svg><use href="#i-cestino"/></svg>Togli</button><button class="primo" id="componi-salva"><svg><use href="#i-fatto"/></svg>Crea PDF</button></nav>
+</main>
+
+<main id="camera" class="vista piena scura" hidden>
+  <header class="testa"><button class="tondo" id="camera-chiudi" aria-label="Chiudi la fotocamera"><svg><use href="#i-chiudi"/></svg></button><span id="camera-stato" role="status"></span>
+    <button class="tondo" id="camera-luce" aria-label="Torcia" aria-pressed="false" hidden><svg><use href="#i-torcia"/></svg></button><button class="tondo" id="camera-telefono" aria-label="Usa la fotocamera del telefono"><svg><use href="#i-telefono"/></svg></button></header>
+  <div class="tavolo" id="camera-palco"><video id="camera-video" playsinline muted></video><canvas id="camera-segni"></canvas><div id="camera-lampo"></div>
+    <div id="camera-guasto" hidden><p></p><button class="primo" id="camera-ripiego"><svg><use href="#i-foto"/></svg>Usa la fotocamera del telefono</button></div></div>
+  <div class="scatti"><button id="camera-fine" disabled><i></i><span>Fatto</span></button><button id="camera-scatta" aria-label="Scatta"><i><svg><use href="#i-foto"/></svg></i></button>
+    <label class="spunta" for="camera-auto"><input id="camera-auto" type="checkbox" role="switch" checked><span>Da sola</span></label></div>
 </main>
 
 <main id="pagina" class="vista piena scura" hidden>
@@ -138,19 +166,39 @@
   <label for="evento-data">Giorno<input id="evento-data" class="testo" type="date"></label>
   <p><small>Controlla la data: è stata letta dal documento. Google Calendar riceve solo titolo e giorno. Altro calendario crea un file con un promemoria il giorno prima.</small></p>
   <div class="riga avvolgi"><button data-chiudi>Chiudi</button><button id="evento-file">Altro calendario</button><a id="evento-google" class="primo tasto" target="_blank" rel="noopener">Google Calendar</a></div></dialog>
+<dialog id="altro" aria-labelledby="altro-testa"><h2 id="altro-testa" tabindex="-1">Altre azioni</h2>
+  <div class="voci"><button id="leggi-notte" aria-pressed="false"><svg><use href="#i-luna"/></svg>Lettura notturna</button><button id="leggi-unisci"><svg><use href="#i-unisci"/></svg>Unisci e riordina le pagine</button><button id="leggi-elimina"><svg><use href="#i-cestino"/></svg>Togli dall'archivio</button></div>
+  <div class="riga"><button data-chiudi>Chiudi</button></div></dialog>
+<dialog id="firma-finestra" aria-labelledby="firma-testa"><h2 id="firma-testa" tabindex="-1">La tua firma</h2>
+  <div class="lavagna"><canvas id="firma-tela" aria-label="Riquadro per firmare con il dito"></canvas><p id="firma-invito">Firma qui con il dito</p></div>
+  <div class="riga"><div class="colori" role="radiogroup" aria-label="Colore"><button role="radio" data-colore="#0b3d91" aria-label="Blu"></button><button role="radio" data-colore="#101820" aria-label="Nero"></button></div><span></span><button id="firma-pulisci">Cancella</button></div>
+  <label for="firma-ricorda" class="spunta"><span>Ricordala su questo dispositivo<small>Così la prossima volta è già pronta.</small></span><input id="firma-ricorda" type="checkbox" role="switch"></label>
+  <p><small>È la copia della tua firma a mano, non una firma digitale con certificato.</small></p>
+  <div class="riga"><button data-chiudi>Annulla</button><button class="primo" id="firma-usa" disabled>Usa</button></div></dialog>
+<dialog id="scritta-finestra" aria-labelledby="scritta-testa"><h2 id="scritta-testa">Aggiungi una scritta</h2>
+  <form method="dialog"><label for="scritta-testo">Data, luogo, nome o altro<input id="scritta-testo" class="testo" maxlength="80" autocomplete="off"></label>
+  <div class="riga"><button type="button" data-chiudi>Annulla</button><button class="primo" id="scritta-si">Aggiungi</button></div></form></dialog>
+<dialog id="scegli" aria-labelledby="scegli-testa"><h2 id="scegli-testa" tabindex="-1"></h2><p id="scegli-nota"></p><div id="scegli-elenco" class="voci"></div>
+  <div class="riga avvolgi"><button id="scegli-file"><svg><use href="#i-pdf"/></svg>PDF dal telefono</button><button data-chiudi>Chiudi</button><button class="primo" id="scegli-si" disabled></button></div></dialog>
 <dialog id="segreta" aria-labelledby="segreta-testa"><h2 id="segreta-testa">PDF protetto</h2>
   <form method="dialog"><label for="segreta-parola">Password del documento<input id="segreta-parola" class="testo" type="password" autocomplete="off"></label><p><small id="segreta-nota"></small></p>
   <div class="riga"><button type="button" id="segreta-no">Annulla</button><button class="primo" id="segreta-si">Apri</button></div></form></dialog>
 <dialog id="installa-finestra" aria-labelledby="installa-titolo"><h2 id="installa-titolo">Installa BentuScanner</h2><p>Si apre come le altre app e funziona anche senza rete.</p><ol id="passi"></ol><p><a id="indirizzo" target="_blank" rel="noopener"></a></p>
   <div class="riga"><button data-chiudi class="primo">Ho capito</button></div></dialog>
 
+<nav id="firma-barra" class="dock fissa" aria-label="Firma" hidden><button id="firma-annulla"><svg><use href="#i-chiudi"/></svg>Annulla</button><button id="firma-altra"><svg><use href="#i-penna"/></svg>Firma</button><button id="firma-scritta"><svg><use href="#i-scritta"/></svg>Testo</button><button class="primo" id="firma-salva" disabled><svg><use href="#i-fatto"/></svg>Salva</button></nav>
+<div id="voce" class="dock fissa" role="group" aria-label="Lettura ad alta voce" hidden><p id="voce-frase"></p><button class="tondo" id="voce-prima" aria-label="Frase precedente"><svg><use href="#i-indietro"/></svg></button><button class="tondo primo" id="voce-via" aria-label="Pausa"><svg><use href="#i-pausa"/></svg></button><button class="tondo" id="voce-dopo" aria-label="Frase successiva"><svg><use href="#i-avanti"/></svg></button><button id="voce-ritmo" aria-label="Velocità">1×</button><button class="tondo" id="voce-chiudi" aria-label="Smetti di leggere"><svg><use href="#i-chiudi"/></svg></button></div>
 <div id="attesa" role="status" hidden><div><svg viewBox="0 0 80 96" aria-hidden="true"><path d="M12 4h40l20 20v60a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8V12a8 8 0 0 1 8-8z"/><path d="M20 40h40M20 54h40M20 68h24"/><rect x="0" y="0" width="80" height="4" rx="2"/></svg><b></b><progress max="1"></progress></div></div>
 <div id="avviso" role="status" hidden><span></span><button hidden>Annulla</button></div>
 <input id="file-foto" type="file" accept="image/*" capture="environment" hidden>
 <input id="file-galleria" type="file" accept="image/*" multiple hidden>
 <input id="file-pdf" type="file" accept="application/pdf,.pdf" multiple hidden>
+<input id="file-unisci" type="file" accept="application/pdf,.pdf" multiple hidden>
 <script src="scadenze.js"></script>
 <script src="lettore.js"></script>
+<script src="penna.js"></script>
+<script src="scatto.js"></script>
+<script src="voce.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -156,6 +156,14 @@ function trovaFoglio(src, w, h) {
   return stacco(canali, W, H, idea.fuoco.map(p => [p[0] * k, p[1] * k])) < 5 ? fotoIntera(w, h) : { angoli: idea.fuoco, voto: 0.3 };
 }
 
+// per l'inquadratura dal vivo: rete e messa a fuoco, otto volte più svelte
+// della ricerca completa. Sulla foto scattata si rifà il lavoro per intero.
+function seguiFoglio(src, w, h) {
+  if (!rete) return trovaFoglio(src, w, h);
+  const idea = chiediRete(src, w, h);
+  return idea && { angoli: rifinisci(src, w, h, idea.q, Math.max(w, h) * 0.014), voto: idea.p };
+}
+
 function trovaLinee(src, w, h, idea) {
   const k = Math.min(1, LATO_LAVORO / Math.max(w, h));
   const W = Math.round(w * k), H = Math.round(h * k), cx = W / 2, cy = H / 2;
@@ -551,7 +559,7 @@ function senzaGriglia(d, W, H) {
 
 /* ---------- Collegamento col programma ---------- */
 
-if (typeof module !== 'undefined') module.exports = { trovaFoglio, avviaRete, raddrizza, filtra, senzaGriglia, proporzione, ordina, convesso };
+if (typeof module !== 'undefined') module.exports = { trovaFoglio, seguiFoglio, avviaRete, raddrizza, filtra, senzaGriglia, proporzione, ordina, convesso };
 else if (typeof WorkerGlobalScope !== 'undefined') {
   let base = null; // ultima pagina raddrizzata, per cambiare filtro al volo
   const pronta = (async () => {
@@ -567,6 +575,7 @@ else if (typeof WorkerGlobalScope !== 'undefined') {
     try {
       let ris = null;
       if (op === 'trova') { await pronta; ris = trovaFoglio(img.data, img.w, img.h); }
+      else if (op === 'segui') { await pronta; ris = seguiFoglio(img.data, img.w, img.h); }
       else if (op === 'rete') ris = await pronta;
       else if (op === 'senzaGriglia') { const g = senzaGriglia(img.data, img.w, img.h); ris = { data: img.data, w: img.w, h: img.h, ...g }; }
       else {

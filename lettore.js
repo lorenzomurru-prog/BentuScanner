@@ -5,18 +5,30 @@
 const Lettore = (() => {
   const ZOOM_MAX = 6, MARGINE = 10, AREA_MAX = 12e6; // oltre, l'iPhone non disegna
   let libreria = null, S = null, R = null, avvisa = {};
-  let protetto = false, compito = null, pdf = null, pagine = [], z = 1, base = 0, occhio = null, turno = 0, testi = [], trovati = [], scelto = -1, ora = 0, cercata = '';
+  let aperto = null, compito = null, pdf = null, voce = null, pagine = [], z = 1, base = 0, occhio = null, turno = 0, testi = [], trovati = [], scelto = -1, ora = 0, cercata = '';
 
   const carica = () => libreria ||= import(new URL('pdf/pdf.min.js', document.baseURI).href).then(l => {
     l.GlobalWorkerOptions.workerSrc = new URL('pdf/pdf.worker.min.js', document.baseURI).href; return l;
   }).catch(e => { libreria = null; throw e; });
 
-  async function documento(blob, password) {
-    protetto = false; const l = await carica(), qui = p => new URL(p, document.baseURI).href;
-    compito = l.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), wasmUrl: qui('pdf/'), standardFontDataUrl: qui('pdf/caratteri/'), verbosity: 0 });
-    // la password si chiede finché non è giusta; rinunciare chiude il documento
-    compito.onPassword = async (rispondi, motivo) => { protetto = true; const p = await password(motivo === l.PasswordResponses.INCORRECT_PASSWORD); if (p === null) rispondi(new Error('rinuncia')); else rispondi(p); };
-    return compito.promise;
+  // apre un file; la password si chiede finché non è giusta e resta solo in memoria
+  async function avvia(blob, chiedi) {
+    const l = await carica(), qui = p => new URL(p, document.baseURI).href, s = { protetto: false, password: '' };
+    s.compito = l.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), wasmUrl: qui('pdf/'), standardFontDataUrl: qui('pdf/caratteri/'), verbosity: 0 });
+    s.compito.onPassword = async (rispondi, motivo) => { s.protetto = true; const p = await chiedi(motivo === l.PasswordResponses.INCORRECT_PASSWORD); if (p === null) rispondi(new Error('rinuncia')); else { s.password = p; rispondi(p); } };
+    return s;
+  }
+  // chi crea un PDF può bloccarne le modifiche: qui si rispetta
+  const PERMESSI = { firma: [8, 32], unire: [8, 16] };
+  const consente = async (d, che) => { const p = await d.getPermissions().catch(() => null); const si = p && new Set(p); return !si || PERMESSI[che].some(x => si.has(x)); };
+  async function ritratto(g, lato) {
+    const v1 = g.getViewport({ scale: 1 }), v = g.getViewport({ scale: lato / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');
+    c.width = Math.ceil(v.width); c.height = Math.ceil(v.height); await g.render({ canvas: c, viewport: v }).promise; return c;
+  }
+  // un secondo documento, senza mostrarlo: serve per le miniature
+  async function sfoglia(blob, chiedi) {
+    const s = await avvia(blob, chiedi), d = await s.compito.promise;
+    return { quante: d.numPages, password: s.password, protetto: s.protetto, consente: che => consente(d, che), miniatura: async (n, lato) => { const g = await d.getPage(n), c = await ritratto(g, lato); g.cleanup(); return c; }, chiudi: () => s.compito.destroy().catch(() => {}) };
   }
 
   /* ---------- Disposizione ---------- */
@@ -113,27 +125,32 @@ const Lettore = (() => {
   }
   function evidenzia(p) {
     if (!p.segni || !p.scritte) return;
-    p.segni.replaceChildren(); const qui = p.el.getBoundingClientRect(), miei = trovati.filter(t => t.p === p); if (!miei.length) return;
     testi[p.n].then(({ pezzi, grezzo }) => {
-      const voci = grezzo.items.filter(i => i.str !== undefined), div = p.scritte?.textDivs; if (!div) return;
-      for (const t of miei) voci.forEach((v, k) => {
+      const div = p.scritte?.textDivs; if (!div || !p.segni) return;
+      const qui = p.el.getBoundingClientRect(), voci = grezzo.items.filter(i => i.str !== undefined), segni = [];
+      const segno = (x, y, w, h, classe) => { const m = document.createElement('i'); m.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%`; m.className = classe; segni.push(m); };
+      const marca = (t, classe) => voci.forEach((v, k) => {
         const da = Math.max(t.da - pezzi[k], 0), a = Math.min(t.a - pezzi[k], v.str.length), nodo = div[k]?.firstChild;
         if (da >= a || !nodo) return;
         const r = document.createRange(); try { r.setStart(nodo, da); r.setEnd(nodo, a); } catch { return; }
-        const b = r.getBoundingClientRect(), m = document.createElement('i');
-        m.style.cssText = `left:${(b.left - qui.left) / qui.width * 100}%;top:${(b.top - qui.top) / qui.height * 100}%;width:${b.width / qui.width * 100}%;height:${b.height / qui.height * 100}%`;
-        if (t === trovati[scelto]) m.className = 'questo';
-        p.segni.append(m);
+        const b = r.getBoundingClientRect(); segno((b.left - qui.left) / qui.width, (b.top - qui.top) / qui.height, b.width / qui.width, b.height / qui.height, classe);
       });
+      for (const t of trovati) if (t.p === p) marca(t, t === trovati[scelto] ? 'questo' : '');
+      if (voce?.p === p) { if (voce.quadri) for (const [x0, y0, x1, y1] of voce.quadri) segno(x0, y0, x1 - x0, y1 - y0, 'voce'); else marca(voce, 'voce'); }
+      p.segni.replaceChildren(...segni);
     });
+  }
+  // a che altezza della pagina sta un carattere del testo
+  async function quota(p, da) {
+    const t = await testi[p.n], v = p.pagina.getViewport({ scale: 1 }), voci = t.grezzo.items.filter(i => i.str !== undefined);
+    let j = t.pezzi.findIndex((x, i) => x + voci[i].str.length > da); if (j < 0) j = 0; if (!voci[j]) return 0;
+    return v.convertToViewportPoint(voci[j].transform[4], voci[j].transform[5])[1] / v.height;
   }
   async function porta(k) {
     if (!trovati.length) return 0;
     const prima = trovati[scelto]?.p; scelto = (k + trovati.length) % trovati.length;
-    const { p, da } = trovati[scelto], t = await testi[p.n], v = p.pagina.getViewport({ scale: 1 });
-    const voci = t.grezzo.items.filter(i => i.str !== undefined); let j = t.pezzi.findIndex((x, i) => x + voci[i].str.length > da); if (j < 0) j = 0;
-    const [, y] = v.convertToViewportPoint(voci[j].transform[4], voci[j].transform[5]);
-    S.scrollTo({ top: p.el.offsetTop + y / v.height * p.el.offsetHeight - S.clientHeight * .4 });
+    const { p, da } = trovati[scelto], q = await quota(p, da);
+    S.scrollTo({ top: p.el.offsetTop + q * p.el.offsetHeight - S.clientHeight * .4 });
     if (prima && prima !== p) evidenzia(prima); evidenzia(p);
     return scelto + 1;
   }
@@ -152,6 +169,7 @@ const Lettore = (() => {
 
   const vaiA = (n, quota = 0, dolce) => { const p = pagine[Math.max(1, Math.min(pagine.length, n)) - 1]; if (p) S.scrollTo({ top: p.el.offsetTop - MARGINE - (quota ? 0 : avvisa.testa || 0) + quota * p.el.offsetHeight, behavior: dolce ? 'smooth' : 'instant' }); };
   function dove() {
+    if (S.scrollTop < 8) return 1; if (S.scrollTop + S.clientHeight > S.scrollHeight - 8) return pagine.length;
     const m = S.scrollTop + S.clientHeight * .4; let a = 0, b = pagine.length - 1;
     while (a < b) { const c = (a + b + 1) >> 1; if (pagine[c].el.offsetTop <= m) a = c; else b = c - 1; }
     return a + 1;
@@ -200,11 +218,12 @@ const Lettore = (() => {
 
   function chiudi() {
     turno++; occhio?.disconnect(); occhio = null; pagine.forEach(lascia); pagine = []; testi = []; trovati = []; scelto = -1; ora = 0; z = 1; cercata = '';
-    S?.classList.remove('ingrandito'); if (R) R.replaceChildren(); compito?.destroy().catch(() => {}); compito = pdf = null;
+    S?.classList.remove('ingrandito'); if (R) R.replaceChildren(); compito?.destroy().catch(() => {}); compito = pdf = aperto = voce = null;
   }
   async function apri(blob, posizione, opz) {
     if (!S) { S = opz.scorri; R = opz.rotolo; avvisa = opz; gesti(); }
-    chiudi(); const mio = turno, d = await documento(blob, opz.password);
+    chiudi(); const mio = turno, s = await avvia(blob, opz.password); if (mio !== turno) { s.compito.destroy().catch(() => {}); return null; }
+    aperto = s; compito = s.compito; const d = await compito.promise;
     if (mio !== turno) { d.destroy?.(); return null; }
     pdf = d; const prima = await d.getPage(1), v = prima.getViewport({ scale: 1 }); if (mio !== turno) return null;
     pagine = Array.from({ length: d.numPages }, (_, i) => { const el = document.createElement('div'); el.className = 'pag'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Pagina ' + (i + 1)); return { n: i + 1, el, r: v.height / v.width, w: v.width }; });
@@ -216,11 +235,20 @@ const Lettore = (() => {
     const di = new Map(pagine.map(p => [p.el, p]));
     occhio = new IntersectionObserver(voci => { for (const e of voci) { const p = di.get(e.target); p.vicina = e.isIntersecting; if (p.vicina) disegna(p); else lascia(p); } }, { root: S, rootMargin: '90% 0px' });
     pagine.forEach(p => occhio.observe(p.el));
-    return { pagine: pagine.length, protetto };
+    return { pagine: pagine.length, protetto: s.protetto };
   }
-  async function copertina(lato = 460) {
-    const g = await conosci(pagine[0]), v1 = g.getViewport({ scale: 1 }), v = g.getViewport({ scale: lato / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');
-    c.width = Math.ceil(v.width); c.height = Math.ceil(v.height); await g.render({ canvas: c, viewport: v }).promise; return c;
+  const copertina = async (lato = 460) => ritratto(await conosci(pagine[0]), lato);
+  const tela = async (n, lato) => ritratto(await conosci(pagine[n - 1]), lato);
+  // la pagina sotto un punto dello schermo
+  const sotto = y => pagine.find(p => { const r = p.el.getBoundingClientRect(); return y >= r.top - MARGINE && y <= r.bottom + MARGINE; });
+  // da quote della pagina vista a punti del PDF, anche se è ruotata
+  async function punti(n, quote) { const v = (await conosci(pagine[n - 1])).getViewport({ scale: 1 }); return quote.map(([x, y]) => v.convertToPdfPoint(x * v.width, y * v.height)); }
+  // la frase che si sta leggendo ad alta voce
+  async function parla(x) {
+    const prima = voce?.p; voce = x && pagine[x.n - 1] ? { ...x, p: pagine[x.n - 1] } : null;
+    if (prima && prima !== voce?.p) evidenzia(prima); if (!voce) return;
+    const v = voce, mio = turno; evidenzia(v.p); const q = v.quadri ? v.quadri[0]?.[1] ?? 0 : await quota(v.p, v.da); if (mio !== turno || v !== voce) return;
+    const y = v.p.el.offsetTop + q * v.p.el.offsetHeight - S.scrollTop; if (y < 90 || y > S.clientHeight * .62) S.scrollTo({ top: S.scrollTop + y - S.clientHeight * .3, behavior: Math.abs(y) > S.clientHeight * 1.8 ? 'instant' : 'smooth' });
   }
-  return { carica, apri, chiudi, copertina, parole, cerca, porta, vaiA, posto, ingrandisci, prossimo: d => porta(scelto + d), get zoom() { return z; }, get quante() { return pagine.length; }, get turno() { return turno; } };
+  return { carica, apri, chiudi, copertina, tela, sfoglia, sotto, punti, parla, testo: async n => (await testoDi(pagine[n - 1])).s, consente: che => consente(pdf, che), permessi: async () => { const p = await pdf.getPermissions().catch(() => null); return p && [...p]; }, get password() { return aperto?.password || ''; }, parole, cerca, porta, vaiA, posto, ingrandisci, prossimo: d => porta(scelto + d), get zoom() { return z; }, get quante() { return pagine.length; }, get turno() { return turno; } };
 })();

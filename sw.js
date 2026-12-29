@@ -1,7 +1,7 @@
 /* Uso senza rete. A ogni modifica dei file va cambiata VERSIONE; LIBRERIE solo se cambiano pdf/ o testo/. */
-const VERSIONE = 'bentuscanner-6', LIBRERIE = 'librerie-1';
-const BASE = ['./', 'index.html', 'stile.css', 'scadenze.js', 'lettore.js', 'app.js', 'motore.js', 'rete.wasm', 'angoli.bin', 'manifest.webmanifest', 'caratteri/montserrat.woff2', 'icone/icona-192.png', 'icone/icona-32.png', 'icone/icona-180.png'];
-const LETTORE = ['pdf/pdf.min.js', 'pdf/pdf.worker.min.js'];
+const VERSIONE = 'bentuscanner-7', LIBRERIE = 'librerie-1';
+const BASE = ['./', 'index.html', 'stile.css', 'scadenze.js', 'lettore.js', 'penna.js', 'scatto.js', 'voce.js', 'app.js', 'motore.js', 'rete.wasm', 'angoli.bin', 'manifest.webmanifest', 'caratteri/montserrat.woff2', 'icone/icona-192.png', 'icone/icona-32.png', 'icone/icona-180.png'];
+const LETTORE = ['pdf/pdf.min.js', 'pdf/pdf.worker.min.js', 'pdf/pdf-lib.min.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSIONE).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('bentuscanner-') && n !== VERSIONE || n.startsWith('librerie-') && n !== LIBRERIE).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('message', e => { if (e.data === 'scorta') e.waitUntil(caches.open(LIBRERIE).then(async c => { for (const u of LETTORE) if (!await c.match(u)) await c.add(u).catch(() => {}); })); });

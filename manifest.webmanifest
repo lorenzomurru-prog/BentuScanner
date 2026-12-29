@@ -1,7 +1,7 @@
 {
   "name": "BentuScanner",
   "short_name": "BentuScanner",
-  "description": "Scanner di documenti e lettore di PDF, libero e senza pubblicità: bordi automatici, testo ricercabile, scadenze, tutto sul tuo dispositivo.",
+  "description": "Scanner di documenti e lettore di PDF, libero e senza pubblicità: scatto automatico, testo ricercabile, scadenze, firma, unione e lettura ad alta voce, tutto sul tuo dispositivo.",
   "lang": "it",
   "start_url": "./",
   "scope": "./",
