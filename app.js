@@ -43,11 +43,12 @@ const leggiPag = id => Archivio.leggi('pagine', id);
 /* ---------- Avvisi ---------- */
 
 let timerAvviso = 0, chiusura = null;
-function avviso(testo, annulla, dopo) {
+function avviso(testo, annulla, dopo, etichetta = 'Annulla') {
   if (chiusura) { const c = chiusura; chiusura = null; c(); }
   clearTimeout(timerAvviso);
   const [t, b] = $('avviso').children;
-  t.textContent = testo; b.hidden = !annulla; $('avviso').hidden = false;
+  t.textContent = testo; b.textContent = etichetta; b.hidden = !annulla;
+  $('avviso').hidden = true; void $('avviso').offsetWidth; $('avviso').hidden = false; // riparte l'animazione
   chiusura = dopo || null;
   const via = () => { $('avviso').hidden = true; const c = chiusura; chiusura = null; if (c) c(); };
   b.onclick = () => { chiusura = null; clearTimeout(timerAvviso); $('avviso').hidden = true; annulla(); };
@@ -139,7 +140,7 @@ let docAperto = null, pagAperta = null, daSostituire = null;
 
 async function aggiungi(files) {
   files = [...files].filter(f => !f.type || f.type.startsWith('image/'));
-  if (!files.length) return avviso('Scegli una o più foto.');
+  if (!files.length) return avviso('Questo file non si può aprire: scegli una foto o un PDF.');
   await conAttesa('Cerco i bordi del foglio', async passo => {
     let d = docAperto && await leggiDoc(docAperto.id);
     if (!d) d = { id: nuovoId(), nome: 'Scansione del ' + new Date().toLocaleString('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), auto: true, creato: Date.now(), pagine: [] };
@@ -162,35 +163,66 @@ async function aggiungi(files) {
     vai(files.length === 1 ? 'ritaglio-' + ultima.id : 'doc-' + d.id);
   });
 }
-for (const b of document.querySelectorAll('[data-foto]')) b.onclick = () => $('file-foto').click();
-for (const b of document.querySelectorAll('[data-galleria]')) b.onclick = () => $('file-galleria').click();
-for (const id of ['file-foto', 'file-galleria']) $(id).onchange = async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) await aggiungi(f); };
+const tocco = () => { try { navigator.vibrate?.(8); } catch { /* non c'è su iPhone */ } };
+for (const [k, id] of [['foto', 'file-foto'], ['galleria', 'file-galleria'], ['pdf', 'file-pdf']]) {
+  for (const b of document.querySelectorAll(`[data-${k}]`)) b.onclick = () => { tocco(); $(id).click(); };
+  $(id).onchange = async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) await ricevi(f); };
+}
+// foto e PDF possono arrivare insieme: dai pulsanti, trascinati, incollati o da un'altra app
+const ePdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+async function ricevi(files) {
+  files = [...files]; const pdf = files.filter(ePdf), resto = files.filter(f => !ePdf(f));
+  if (pdf.length) await conAttesa(pdf.length > 1 ? 'Apro i PDF' : 'Apro il PDF', async () => {
+    let d; for (const f of pdf) d = await archiviaPdf(f);
+    if (resto.length) return; if (pdf.length === 1) vai('leggi-' + d.id); else { vai('archivio'); avviso(pdf.length + ' PDF aggiunti all\'archivio'); }
+  });
+  if (resto.length || !pdf.length) await aggiungi(resto);
+}
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) aggiungi(e.dataTransfer.files); });
-addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) aggiungi(f); });
+addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) ricevi(e.dataTransfer.files); });
+addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) ricevi(f); });
 
 /* ---------- Schermate ---------- */
 
 const vai = (h, sostituisci) => {
   if (location.hash === '#' + h) return mostra();
-  if (sostituisci) location.replace('#' + h); else location.hash = h;
+  if (sostituisci) location.replace(location.href.split('#')[0] + '#' + h); else location.hash = h;
 };
 let indirizzi = [];
 const vista = async id => { const b = await Archivio.leggi('file', id); if (!b) return ''; const u = URL.createObjectURL(b); indirizzi.push(u); return u; };
 
-let giro = 0;
+let giro = 0, vistaOra = null, pdfAperto = null;
+const VISTE = { archivio: 0, doc: 1, leggi: 1, pagina: 2, ritaglio: 3 }, calma = matchMedia('(prefers-reduced-motion: reduce)');
+const capo = d => d && (d.tipo === 'pdf' ? d.id : d.pagine[0]);
 async function mostra() {
-  const [, tipo, id] = location.hash.match(/^#(doc|pagina|ritaglio)-(\w+)$/) || [, 'archivio'], mio = ++giro;
+  let [, tipo, id] = location.hash.match(/^#(doc|leggi|pagina|ritaglio)-(\w+)$/) || [, 'archivio']; const mio = ++giro;
   let d = null, p = null;
-  if (tipo === 'doc') d = await leggiDoc(id);
+  if (tipo === 'doc' || tipo === 'leggi') d = await leggiDoc(id);
   if (tipo === 'pagina' || tipo === 'ritaglio') { p = await leggiPag(id); d = p && await leggiDoc(p.doc); }
   if (mio !== giro) return;
   if (tipo !== 'archivio' && !d) return vai('archivio', true);
-  docAperto = d; pagAperta = p;
-  const vecchi = indirizzi; indirizzi = []; setTimeout(() => vecchi.forEach(u => URL.revokeObjectURL(u)), 1500);
-  for (const v of ['archivio', 'doc', 'pagina', 'ritaglio']) $(v).hidden = v !== tipo;
-  scrollTo(0, 0);
-  await ({ archivio: mostraArchivio, doc: mostraDoc, pagina: mostraPagina, ritaglio: mostraRitaglio })[tipo]();
+  if (d && tipo !== 'pagina' && tipo !== 'ritaglio' && (d.tipo === 'pdf') !== (tipo === 'leggi')) return vai((d.tipo === 'pdf' ? 'leggi-' : 'doc-') + id, true);
+  // il foglio che resta in vista fra una schermata e l'altra
+  const legame = (p || pagAperta)?.id || capo(d || docAperto || pdfAperto), prima = vistaOra;
+  const segna = (v, si) => { const e = legame && v && $(v).querySelector(`[data-foglio="${legame}"]`); if (e) e.style.viewTransitionName = si ? 'foglio' : ''; return e; };
+  const cambia = () => {
+    docAperto = tipo === 'leggi' ? null : d; pdfAperto = tipo === 'leggi' ? d : null; pagAperta = p; vistaOra = tipo;
+    if (prima === 'leggi') lasciaLettore();
+    const vecchi = indirizzi; indirizzi = []; setTimeout(() => vecchi.forEach(u => URL.revokeObjectURL(u)), 1500);
+    for (const v in VISTE) $(v).hidden = v !== tipo;
+    scrollTo(0, 0);
+    return { archivio: mostraArchivio, doc: mostraDoc, leggi: mostraLeggi, pagina: mostraPagina, ritaglio: mostraRitaglio }[tipo]();
+  };
+  if (!document.startViewTransition || calma.matches || document.hidden || !prima || prima === tipo) return cambia();
+  document.documentElement.dataset.verso = VISTE[tipo] >= VISTE[prima] ? 'avanti' : 'indietro';
+  const vecchio = segna(prima, true); let lavoro, nuovo;
+  const t = document.startViewTransition(async () => {
+    lavoro = cambia(); lavoro.catch(() => {});
+    await Promise.race([lavoro, new Promise(r => setTimeout(r, 220))]);
+    if (vecchio) vecchio.style.viewTransitionName = ''; nuovo = segna(tipo, true);
+  });
+  t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { if (nuovo) nuovo.style.viewTransitionName = ''; });
+  await t.updateCallbackDone; await lavoro;
 }
 addEventListener('hashchange', mostra);
 for (const b of document.querySelectorAll('[data-vai]')) b.onclick = () => vai(b.dataset.vai);
@@ -199,21 +231,45 @@ const icona = n => { const t = document.createElement('template'); t.innerHTML =
 const quante = n => n === 1 ? '1 pagina' : n + ' pagine';
 
 /* Archivio */
-let docs = [], testi = new Map();
+let docs = [], testi = new Map(), tipoMostrato = 'tutti';
+const TIPI = { tutti: 'Tutti', scansioni: 'Scansioni', pdf: 'PDF' };
+// un selettore a segmenti che comanda (e segue) una scelta
+function segmenti(contenitore, voci, ora, scegli) {
+  contenitore.replaceChildren(...Object.entries(voci).map(([k, t]) => el('button', { type: 'button', role: 'radio', 'aria-checked': k === ora, textContent: t, onclick: () => { tocco(); scegli(k); } })));
+}
 async function mostraArchivio() {
   const mio = giro;
   docs = (await Archivio.tutti('documenti')).filter(d => !d.cestino).sort((a, b) => b.agg - a.agg);
-  testi = new Map((await Archivio.tutti('pagine')).filter(p => p.testo).map(p => [p.id, p.testo.toLowerCase()]));
+  const pagine = await Archivio.tutti('pagine'), diChi = new Map(docs.flatMap(d => d.pagine.map(p => [p, d])));
+  testi = new Map([...pagine.filter(p => p.testo).map(p => [p.id, p.testo.toLowerCase()]), ...docs.filter(d => d.testo).map(d => [d.id, d.testo.toLowerCase()])]);
   if (mio !== giro) return;
-  $('vuoto').hidden = docs.length > 0; $('cerca').hidden = !docs.length; $('archivio').classList.toggle('pieno', docs.length > 0);
+  const pieno = docs.length > 0, misti = docs.some(d => d.tipo === 'pdf') && docs.some(d => d.tipo !== 'pdf');
+  $('vuoto').hidden = pieno; $('cerca-riga').hidden = $('dove').hidden = !pieno; $('tipi').hidden = !misti; if (!misti) tipoMostrato = 'tutti';
+  const scegli = k => { tipoMostrato = k; segmenti($('tipi'), TIPI, k, scegli); elencoDoc(); }; segmenti($('tipi'), TIPI, tipoMostrato, scegli);
+  const date = new Map(), metti = (d, g) => { if (d && !d.nascosti?.includes(g)) date.set(d.id + g, { d, g }); }, oggi = oggiIso();
+  for (const p of pagine) if (p.parole && diChi.has(p.id)) for (const g of trovaScadenze(p.parole, p.rw / p.rh)) metti(diChi.get(p.id), g);
+  for (const d of docs) for (const [g] of d.scadenze || []) if (g >= oggi) metti(d, g);
+  mostraProssime([...date.values()].sort((a, b) => a.g < b.g ? -1 : 1).slice(0, 8), oggi);
   await elencoDoc();
 }
+const oggiIso = () => { const o = new Date(), due = n => String(n).padStart(2, '0'); return `${o.getFullYear()}-${due(o.getMonth() + 1)}-${due(o.getDate())}`; };
+function mostraProssime(voci, oggi) {
+  $('prossime').hidden = !voci.length;
+  $('prossime').lastElementChild.replaceChildren(...voci.map(({ d, g }) => {
+    const giorno = new Date(g + 'T12:00'), n = Math.round((giorno - new Date(oggi + 'T12:00')) / 864e5);
+    return el('button', { className: 'data', onclick: () => vai((d.tipo === 'pdf' ? 'leggi-' : 'doc-') + d.id) },
+      el('time', { dateTime: g }, el('b', { textContent: giorno.getDate() }), giorno.toLocaleDateString('it-IT', { month: 'short' })),
+      el('span', {}, el('b', { textContent: d.nome }), el('small', { textContent: n === 0 ? 'Scade oggi' : n === 1 ? 'Scade domani' : n < 90 ? `Scade tra ${n} giorni` : 'Scade nel ' + giorno.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }) })));
+  }));
+}
+const bloccato = () => { const s = icona('lucchetto').firstChild; s.classList.add('chiuso'); return s; };
 async function elencoDoc() {
   const q = $('cerca').value.trim().toLowerCase(), mio = giro;
-  const trovati = docs.filter(d => !q || d.nome.toLowerCase().includes(q) || d.pagine.some(p => testi.get(p)?.includes(q)));
+  const trovati = docs.filter(d => (tipoMostrato === 'tutti' || (d.tipo === 'pdf') === (tipoMostrato === 'pdf')) && (!q || d.nome.toLowerCase().includes(q) || testi.get(d.id)?.includes(q) || d.pagine.some(p => testi.get(p)?.includes(q))));
   const carte = await Promise.all(trovati.map(async d => {
-    const img = el('img', { alt: '', src: d.pagine[0] ? await vista(d.pagine[0] + '-m') : '' });
-    return el('button', { className: 'cartella', onclick: () => vai('doc-' + d.id) }, el('i', {}, img), el('b', { textContent: d.nome }), el('small', { textContent: quante(d.pagine.length) + ', ' + dataBreve(d.agg) }));
+    const pdf = d.tipo === 'pdf', id = capo(d), n = pdf ? d.quante : d.pagine.length, u = id ? await vista(id + '-m') : '';
+    const foglio = el('i', { 'data-foglio': id || '' }, ...(u ? [el('img', { alt: '', src: u })] : d.protetto ? [bloccato()] : []), ...(pdf ? [el('em', { textContent: 'PDF' })] : []));
+    return el('button', { className: 'carta' + (n > 1 ? ' piu' : ''), onclick: () => vai((pdf ? 'leggi-' : 'doc-') + d.id) }, foglio, el('b', { textContent: d.nome }), el('small', { textContent: (n ? quante(n) + ', ' : '') + dataBreve(d.agg) }));
   }));
   if (mio !== giro) return;
   $('elenco').replaceChildren(...carte);
@@ -228,10 +284,11 @@ async function mostraDoc() {
   $('doc-info').textContent = quante(d.pagine.length) + ', ' + dataBreve(d.creato);
   $('pdf').disabled = $('pdf-condividi').disabled = !d.pagine.length;
   $('pdf-formato').value = d.formato || localStorage.formato || 'a4'; if (!$('pdf-formato').value) $('pdf-formato').value = 'a4';
+  segnaScelte();
   anticipaPdf(); mostraConsigli();
   const carte = await Promise.all(d.pagine.map(async (id, n) => {
-    const sposta = (di, nome, ic) => el('button', { className: 'icona', 'aria-label': `Sposta pagina ${n + 1} ${nome}`, disabled: !d.pagine[n + di], onclick: async () => { [d.pagine[n], d.pagine[n + di]] = [d.pagine[n + di], d.pagine[n]]; await salvaDoc(d); mostraDoc(); } }, icona(ic));
-    return el('div', { className: 'foglio' }, el('button', { className: 'vedi', 'aria-label': 'Apri pagina ' + (n + 1), onclick: () => vai('pagina-' + id) }, el('img', { alt: '', src: await vista(id + '-m') })),
+    const sposta = (di, nome, ic) => el('button', { className: 'tondo', 'aria-label': `Sposta pagina ${n + 1} ${nome}`, disabled: !d.pagine[n + di], onclick: async () => { [d.pagine[n], d.pagine[n + di]] = [d.pagine[n + di], d.pagine[n]]; await salvaDoc(d); mostraDoc(); } }, icona(ic));
+    return el('div', { className: 'foglio' }, el('button', { className: 'vedi', 'data-foglio': id, 'aria-label': 'Apri pagina ' + (n + 1), onclick: () => vai('pagina-' + id) }, el('img', { alt: '', src: await vista(id + '-m') })),
       el('div', {}, sposta(-1, 'indietro', 'indietro'), el('span', { textContent: n + 1 }), sposta(1, 'avanti', 'avanti')));
   }));
   if (mio === giro) $('pagine').replaceChildren(...carte);
@@ -239,23 +296,25 @@ async function mostraDoc() {
 $('doc-nome').oninput = () => { docAperto.nome = $('doc-nome').value.trim() || 'Senza nome'; docAperto.auto = false; salvaDoc(docAperto); };
 $('doc-nome').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 async function buttaPagina(id) { for (const s of ['-o', '-r', '-m']) await Archivio.togli('file', id + s); await Archivio.togli('pagine', id); }
-async function buttaDoc(d) { for (const p of d.pagine) await buttaPagina(p); await Archivio.togli('documenti', d.id); }
-$('doc-elimina').onclick = async () => {
-  const d = docAperto; d.cestino = true; await salvaDoc(d); vai('archivio', true);
-  avviso('Documento eliminato', async () => { delete d.cestino; await salvaDoc(d); mostra(); }, () => buttaDoc(d));
-};
+async function buttaDoc(d) { for (const p of d.pagine) await buttaPagina(p); if (d.tipo === 'pdf') for (const s of ['-pdf', '-m']) await Archivio.togli('file', d.id + s); await Archivio.togli('documenti', d.id); }
+$('doc-elimina').onclick = () => eliminaDoc(docAperto);
+async function eliminaDoc(d) {
+  d.cestino = true; await salvaDoc(d); vai('archivio', true);
+  avviso(d.tipo === 'pdf' ? 'PDF tolto dall\'archivio' : 'Documento eliminato', async () => { delete d.cestino; await salvaDoc(d); mostra(); }, () => buttaDoc(d));
+}
 
 /* Consigli: scadenze trovate nel testo, fronte e retro di una tessera */
 const eTessera = p => !!p?.rw && Math.abs(Math.max(p.rw / p.rh, p.rh / p.rw) / 1.586 - 1) < 0.06;
 const dataLunga = g => new Date(g + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+const consiglio = (d, aggiorna, chiave, ic, testo, nota, fai) => el('div', { className: 'consiglio' },
+  el('button', { onclick: fai }, icona(ic), el('span', {}, testo, el('small', { textContent: nota }))),
+  el('button', { className: 'tondo', 'aria-label': 'Nascondi: ' + testo, onclick: async () => { d.nascosti = [...(d.nascosti || []), chiave]; await Archivio.scrivi('documenti', d.id, d); aggiorna(); } }, icona('chiudi')));
 async function mostraConsigli() {
   const d = docAperto, pagine = await Promise.all(d.pagine.map(leggiPag)), righe = [], viste = new Set(d.nascosti || []);
   if (docAperto !== d) return;
-  const riga = (chiave, ic, testo, nota, fai) => { if (!viste.has(chiave)) righe.push(el('div', { className: 'consiglio' },
-    el('button', { onclick: fai }, icona(ic), el('span', {}, testo, el('small', { textContent: nota }))),
-    el('button', { className: 'icona', 'aria-label': 'Nascondi: ' + testo, onclick: async () => { d.nascosti = [...(d.nascosti || []), chiave]; await salvaDoc(d); mostraConsigli(); } }, icona('chiudi')))); };
+  const riga = (chiave, ...resto) => { if (!viste.has(chiave)) righe.push(consiglio(d, mostraConsigli, chiave, ...resto)); };
   if (pagine.length === 2 && pagine.every(eTessera) && $('pdf-formato').value !== 'doppio') riga('doppio', 'tessera', 'Sembrano i due lati di una tessera', 'Mettili su un solo A4, a grandezza naturale', async () => {
-    $('pdf-formato').value = 'doppio'; await $('pdf-formato').onchange(); avviso('Fronte e retro sono su un solo foglio A4');
+    $('pdf-formato').value = 'doppio'; segnaScelte(); await $('pdf-formato').onchange(); avviso('Fronte e retro sono su un solo foglio A4');
   });
   pagine.forEach((p, n) => { for (const g of trovaScadenze(p?.parole, p?.rw / p?.rh)) { riga(g, 'calendario', 'Scade il ' + dataLunga(g), 'Aggiungi al calendario' + (pagine.length > 1 ? ', pagina ' + (n + 1) : ''), () => apriEvento(d, g)); viste.add(g); } });
   $('consigli').replaceChildren(...righe); $('consigli').hidden = !righe.length;
@@ -291,11 +350,13 @@ async function mostraPagina() {
   $('pag-info').textContent = n ? `Pagina ${n} di ${docAperto.pagine.length}` : 'Pagina';
   $('luce').value = p.luce; $('contrasto').value = p.contrasto;
   $('pag-tutte').hidden = docAperto.pagine.length < 2;
-  segnaFiltro();
-  const mio = giro;
+  segnaFiltro(); $('tela').dataset.foglio = p.id; $('filtri').classList.add('attesa');
+  const mio = giro, c = $('tela'), i = await Archivio.leggi('file', p.id + '-m').then(apri).catch(() => null);
+  if (i && mio === giro) { c.width = p.rw || i.naturalWidth; c.height = p.rh || i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); } i?.fine();
   await ridisegna(false);
   const prove = await inFila(() => baseCorrente === chiaveBase(p) ? chiama('anteprime') : null);
   if (mio === giro && prove) for (const [f, img] of prove) telaDa(img, $('f-' + f).querySelector('canvas'));
+  if (mio === giro) $('filtri').classList.remove('attesa');
 }
 $('filtri').replaceChildren(...Object.entries(NOMI_FILTRI).map(([f, nome]) => el('button', { id: 'f-' + f, role: 'radio', onclick: () => { pagAperta.filtro = f; delete pagAperta.filtroAuto; localStorage.filtro = f; segnaFiltro(); ridisegna(true); } }, el('canvas', { width: 60, height: 80 }), nome)));
 const segnaFiltro = () => { for (const f in NOMI_FILTRI) $('f-' + f).setAttribute('aria-checked', pagAperta.filtro === f); };
@@ -331,6 +392,16 @@ $('pag-jpg').onclick = async () => {
   const b = await Archivio.leggi('file', p.id + '-r');
   offri(() => b, docAperto.nome + (n > 1 ? '-' + n : ''), 'jpg', { titolo: 'Immagine pronta' });
 };
+
+// con il dito di lato si passa alla pagina vicina
+let striscio = null;
+$('pag-tavolo').addEventListener('pointerdown', e => { striscio = { x: e.clientX, y: e.clientY }; });
+$('pag-tavolo').addEventListener('pointerup', async e => {
+  const s = striscio; striscio = null; if (!s || !pagAperta) return;
+  const dx = e.clientX - s.x, pp = docAperto.pagine, id = pp[pp.indexOf(pagAperta.id) + (dx < 0 ? 1 : -1)];
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(e.clientY - s.y) * 1.6 || !id) return;
+  if (salvataggio) await chiudiSalvataggio(pagAperta); vai('pagina-' + id, true);
+});
 
 /* Ritaglio */
 let angoli = [], foto = null, riquadro = null, presa = null;
@@ -481,6 +552,95 @@ $('testo-copia').onclick = async () => {
   catch { $('testo-letto').select(); avviso('Copia non permessa qui: il testo è selezionato, copialo a mano.'); }
 };
 for (const b of document.querySelectorAll('[data-chiudi]')) b.onclick = () => b.closest('dialog').close();
+// toccare fuori chiude la finestra
+for (const f of document.querySelectorAll('dialog')) f.addEventListener('pointerdown', e => { const r = f.getBoundingClientRect(); if (e.target === f && !f.getAnimations().length && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) { e.preventDefault(); f.close(); } });
+
+/* ---------- Lettore di PDF ---------- */
+
+const esadecimale = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+async function archiviaPdf(f) {
+  const dati = await f.arrayBuffer();
+  if (!new TextDecoder('latin1').decode(dati.slice(0, 1024)).includes('%PDF-')) throw errore('«' + f.name + '» non è un PDF valido.');
+  // lo stesso file aperto due volte resta uno solo, al punto in cui eri
+  const impronta = crypto.subtle ? esadecimale(await crypto.subtle.digest('SHA-256', dati)) : f.name + f.size;
+  let d = (await Archivio.tutti('documenti')).find(x => x.impronta === impronta && !x.cestino);
+  if (!d) {
+    d = { id: nuovoId(), tipo: 'pdf', nome: (f.name || '').replace(/\.pdf$/i, '').trim() || 'Documento PDF', creato: Date.now(), pagine: [], impronta };
+    await Archivio.scrivi('file', d.id + '-pdf', new Blob([dati], { type: 'application/pdf' }));
+  }
+  await salvaDoc(d); return d;
+}
+const scriviDoc = d => Archivio.scrivi('documenti', d.id, d); // senza cambiarne la data
+let timerPosto = 0, altezzaPrima = 0;
+const immergi = si => $('leggi').classList.toggle('immersa', si && $('leggi-ricerca').hidden && !$('leggi').querySelector('.vetro :focus,.lettura :focus-visible'));
+function segnaPagina(n, tot) { $('leggi-pagina').textContent = `${n} di ${tot}`; $('leggi-vai').max = tot; $('leggi-vai').value = n; $('leggi-vai').hidden = tot < 2; }
+function ricordaPosto() { clearTimeout(timerPosto); timerPosto = 0; const d = pdfAperto, q = Lettore.posto(); if (d && q) { d.posto = q; scriviDoc(d); } }
+function lasciaLettore() { clearTimeout(timerPosto); Lettore.chiudi(); $('leggi').classList.remove('immersa'); $('leggi-ricerca').hidden = true; $('leggi-cerca').setAttribute('aria-expanded', false); $('leggi-testo').value = $('leggi-esito').value = ''; }
+function chiediPassword(sbagliata) {
+  return new Promise(ok => {
+    const f = $('segreta'); let detta = null; $('attesa').hidden = true;
+    $('segreta-parola').value = ''; $('segreta-nota').textContent = sbagliata ? 'Password sbagliata, riprova.' : 'Serve solo per aprirlo: non viene salvata.';
+    $('segreta-si').onclick = () => { detta = $('segreta-parola').value; }; $('segreta-no').onclick = () => f.close();
+    f.onclose = () => { f.onclose = null; $('segreta-parola').value = ''; ok(detta); }; f.showModal();
+  });
+}
+async function mostraLeggi() {
+  const d = pdfAperto, mio = giro;
+  $('leggi-nome').value = d.nome; $('leggi').classList.toggle('notte', localStorage.notte === 'si'); $('leggi-notte').setAttribute('aria-pressed', localStorage.notte === 'si');
+  $('leggi-consigli').hidden = true; segnaPagina(1, d.quante || 1); altezzaPrima = 0;
+  const lento = setTimeout(() => { if (mio === giro) { $('attesa').querySelector('b').textContent = 'Preparo il lettore'; $('attesa').hidden = false; } }, 700);
+  try {
+    const b = await Archivio.leggi('file', d.id + '-pdf'); if (!b) throw errore('Questo PDF non è più nell\'archivio.');
+    const r = await Lettore.apri(b, d.posto, { scorri: $('scorri'), rotolo: $('rotolo'), testa: 70, password: chiediPassword, pagina: segnaPagina,
+      tocco: () => immergi(!$('leggi').classList.contains('immersa')),
+      scorre: y => { const di = y - altezzaPrima; if (Math.abs(di) > 14) { immergi(di > 0 && y > 160); altezzaPrima = y; } clearTimeout(timerPosto); timerPosto = setTimeout(ricordaPosto, 400); } });
+    if (!r || mio !== giro) return;
+    if (d.quante !== r.pagine) { d.quante = r.pagine; d.protetto = r.protetto; await scriviDoc(d); }
+    // di un PDF con password non resta in giro né l'anteprima né il testo
+    if (!r.protetto) esaminaPdf(d, mio).catch(e => console.warn('PDF non esaminato:', e.message));
+  } catch (e) {
+    if (mio !== giro) return; console.warn('PDF:', e.message);
+    const rinuncia = e.message === 'rinuncia', rotto = e.name === 'InvalidPDFException';
+    if (rotto && !d.quante) await buttaDoc(d);
+    vai('archivio', true); if (!rinuncia) avviso(e.umano || (rotto ? 'Questo PDF è rovinato e non si apre.' : 'Non riesco ad aprire il PDF: ' + (navigator.onLine ? e.message : 'la prima volta serve la rete per scaricare il lettore.')));
+  } finally { clearTimeout(lento); if (mio === giro) $('attesa').hidden = true; }
+}
+// copertina, testo per la ricerca nell'archivio e scadenze: una volta sola, con calma
+async function esaminaPdf(d, mio) {
+  const consigli = () => { if (mio !== giro) return; const r = (d.scadenze || []).filter(([g]) => g >= oggiIso() && !d.nascosti?.includes(g)).slice(0, 3); $('leggi-consigli').replaceChildren(...r.map(([g, n]) => consiglio(d, consigli, g, 'calendario', 'Scade il ' + dataLunga(g), 'Aggiungi al calendario' + (d.quante > 1 ? ', pagina ' + n : ''), () => apriEvento(d, g)))); $('leggi-consigli').hidden = !r.length; };
+  consigli();
+  if (!await Archivio.leggi('file', d.id + '-m')) { const c = await Lettore.copertina(); if (mio !== giro) return; await Archivio.scrivi('file', d.id + '-m', await inJpeg(c, 0.82)); libera(c); }
+  if (d.scadenze) return;
+  let testo = ''; const date = new Map();
+  for (let n = 1; n <= Math.min(d.quante, 300) && testo.length < 6e5; n++) {
+    const p = await Lettore.parole(n); if (mio !== giro) return;
+    testo += p.testo + '\n'; if (n <= 30) for (const g of trovaScadenze(p.parole, p.proporzione)) if (!date.has(g)) date.set(g, n);
+    if (n % 5 === 0) { await new Promise(r => setTimeout(r, 30)); if (mio !== giro) return; }
+  }
+  d.testo = testo.replace(/\s+/g, ' ').trim(); d.scadenze = [...date].sort(); await scriviDoc(d); consigli();
+}
+$('leggi-nome').oninput = () => { pdfAperto.nome = $('leggi-nome').value.trim() || 'Senza nome'; scriviDoc(pdfAperto); };
+$('leggi-nome').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('leggi-elimina').onclick = () => eliminaDoc(pdfAperto);
+$('leggi-notte').onclick = () => { const si = $('leggi').classList.toggle('notte'); localStorage.notte = si ? 'si' : 'no'; $('leggi-notte').setAttribute('aria-pressed', si); tocco(); };
+$('leggi-piu').onclick = () => Lettore.ingrandisci(Lettore.zoom * 1.35); $('leggi-meno').onclick = () => Lettore.ingrandisci(Lettore.zoom / 1.35);
+$('leggi-vai').oninput = e => { $('leggi-pagina').textContent = `${e.target.value} di ${e.target.max}`; Lettore.vaiA(+e.target.value); };
+$('leggi-condividi').onclick = async () => { const d = pdfAperto, b = await Archivio.leggi('file', d.id + '-pdf'); offri(() => b, d.nome, 'pdf', { titolo: 'Condividi PDF', doc: d }); };
+$('leggi-cerca').onclick = () => {
+  const apri = $('leggi-ricerca').hidden; $('leggi-ricerca').hidden = !apri; $('leggi-cerca').setAttribute('aria-expanded', apri);
+  if (apri) $('leggi-testo').focus(); else { $('leggi-testo').value = $('leggi-esito').value = ''; Lettore.cerca(''); }
+};
+let timerCerca = 0, quantiTrovati = 0;
+$('leggi-testo').oninput = () => { clearTimeout(timerCerca); timerCerca = setTimeout(async () => { const n = await Lettore.cerca($('leggi-testo').value); if (n === null) return; quantiTrovati = n; $('leggi-esito').value = !$('leggi-testo').value.trim() ? '' : n ? (n < 2000 ? 'trovati ' : 'oltre ') + n : 'nessuno'; }, 250); };
+const passaTrovato = async v => { const k = await Lettore.prossimo(v); if (k) $('leggi-esito').value = `${k} di ${quantiTrovati}`; };
+$('leggi-prima').onclick = () => passaTrovato(-1); $('leggi-dopo').onclick = () => passaTrovato(1);
+$('leggi-testo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); passaTrovato(e.shiftKey ? -1 : 1); } };
+addEventListener('keydown', e => {
+  if (vistaOra !== 'leggi' || document.querySelector('dialog[open]')) return;
+  if ((e.metaKey || e.ctrlKey) && e.key === 'f') { e.preventDefault(); if ($('leggi-ricerca').hidden) $('leggi-cerca').click(); else $('leggi-testo').select(); }
+  else if (e.key === 'Escape' && !$('leggi-ricerca').hidden) $('leggi-cerca').click();
+  else if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !e.metaKey && !e.ctrlKey && '+-'.includes(e.key)) Lettore.ingrandisci(Lettore.zoom * (e.key === '+' ? 1.25 : .8));
+});
 
 /* ---------- PDF ---------- */
 
@@ -552,6 +712,13 @@ for (const k of ['formato', 'qualita']) { const s = $('pdf-' + k); if (localStor
   if (s.value !== 'doppio') localStorage[k] = s.value;
   anticipaPdf();
 }; }
+function segnaScelte() {
+  for (const k of ['formato', 'qualita']) {
+    const s = $('pdf-' + k); let g = s.nextElementSibling;
+    if (!g) { g = el('div', { className: 'segmenti', role: 'radiogroup', 'aria-label': k === 'formato' ? 'Formato' : 'Qualità' }); s.after(g); s.hidden = true; }
+    segmenti(g, Object.fromEntries([...s.options].map(o => [o.value, o.textContent])), s.value, async v => { s.value = v; segnaScelte(); await s.onchange(); });
+  }
+}
 const nomeFile = s => (s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Scansione');
 const peso = b => b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + ' KB' : (b / 1e6).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' MB';
 const chiavePdf = async d => JSON.stringify([d.id, $('pdf-formato').value, $('pdf-qualita').value, $('pdf-testo').checked, ...(await Promise.all(d.pagine.map(leggiPag))).map(p => [p.id, p.vers, !!p.parole])]);
@@ -617,8 +784,8 @@ function offri(fai, nome, est, { titolo, nota = '', solo, doc }) {
   const chiudi = async () => {
     const n = scelto(); $('pronto').close();
     if (!doc || n === base || !$('pronto-archivio').checked) return;
-    const d = docAperto?.id === doc.id ? docAperto : await leggiDoc(doc.id); if (!d) return;
-    d.nome = n; d.auto = false; await salvaDoc(d); if (docAperto === d) $('doc-nome').value = n;
+    const d = [docAperto, pdfAperto].find(x => x?.id === doc.id) || await leggiDoc(doc.id); if (!d) return;
+    d.nome = n; d.auto = false; await salvaDoc(d); if (docAperto === d) $('doc-nome').value = n; if (pdfAperto === d) $('leggi-nome').value = n;
   };
   $('pronto-titolo').textContent = titolo; campo.value = base; $('pronto-est').textContent = '.' + est;
   $('pronto-info').textContent = peso(fai(base).size) + (nota ? '. ' + nota : '');
@@ -652,7 +819,23 @@ $('installa').onclick = async () => {
   $('indirizzo').hidden = !(dentroClaude && INDIRIZZO); if (INDIRIZZO) $('indirizzo').href = $('indirizzo').textContent = INDIRIZZO;
   $('installa-finestra').showModal();
 };
-if (!dentroClaude && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('Uso senza rete non attivo:', e.message));
+if (!dentroClaude && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+  const prima = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (prima) avviso('C\'è una versione nuova', () => location.reload(), null, 'Aggiorna'); });
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('Uso senza rete non attivo:', e.message));
+  // il lettore di PDF si mette da parte con calma, per averlo anche senza rete
+  if (!navigator.connection?.saveData) setTimeout(() => navigator.serviceWorker.ready.then(r => r.active?.postMessage('scorta')), 6000);
+}
+// «Apri con» dal computer
+window.launchQueue?.setConsumer(async l => { if (l.files?.length) ricevi(await Promise.all(l.files.map(f => f.getFile()))); });
+// file mandati qui da un'altra app con «Condividi»: li ha messi da parte sw.js
+async function raccogli() {
+  if (!new URLSearchParams(location.search).has('ricevuti')) return;
+  history.replaceState(null, '', location.pathname);
+  const c = await caches.open('ricevuti'), files = [];
+  for (const k of await c.keys()) { const r = await c.match(k), b = await r.blob(); files.push(new File([b], decodeURIComponent(r.headers.get('x-nome') || 'Documento'), { type: b.type })); await c.delete(k); }
+  if (files.length) await ricevi(files); else avviso('Il file non è arrivato: riprova a condividerlo.');
+}
 
 /* ---------- Avvio ---------- */
 
@@ -660,6 +843,6 @@ if (!dentroClaude && 'serviceWorker' in navigator && location.protocol !== 'file
   if (await Archivio.pronto() === 'memoria') $('dove').textContent = 'Attenzione: questo browser non permette di conservare le scansioni. Salva in PDF prima di chiudere la pagina.';
   else navigator.storage?.persist?.().catch(() => {});
   for (const d of await Archivio.tutti('documenti')) if (d.cestino) await buttaDoc(d);
-  await mostra();
+  await mostra(); await raccogli();
 })();
 }
