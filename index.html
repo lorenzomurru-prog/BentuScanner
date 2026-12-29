@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>BentuScanner</title>
+<meta name="claude:search" content="BentuScanner è uno scanner di documenti per il telefono, libero e senza pubblicità, in stile CamScanner. Si fotografa un foglio e la pagina trova i bordi, lo raddrizza, toglie le ombre e crea un PDF ricercabile di più pagine. Ha filtri, ritaglio a mano, lettura del testo, scadenze da mettere in calendario, fronte e retro su un foglio e un archivio con ricerca. Grafica in sfumature di blu petrolio con un ricciolo di vento.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#007396">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone/icona-32.png">
+<link rel="apple-touch-icon" href="icone/icona-180.png">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-vento" viewBox="0 0 1080 880"><path d="M810.720 381.470c36.820-107.150 18.840-243.730-81.010-310.750C615.160-6.180 436.890 28.880 338.800 117.770c-142.110 128.800-51.550 291.960 137.380 229.080-230.230 32.070-200.310-171.050-23.710-229.370 140.270-46.320 307.450 9.870 281.610 181.750-37.300 248.080-389.970 264.250-581.750 270.260-31.100.98-62.210 1.980-93.320 2.990l-45.410 1.110c6.980 37.730 17.640 74.160 31.580 108.920l47.060-1.170v-.02c105.330-2.150 209.880-9.340 310.100-27.930 162.450-30.130 349.770-101.410 408.380-271.940Z"/><path d="M731.590 649.850c-106.740 4.780-335.640 63.370-335.640 63.370 386.310-27.440 506.770 26.730 506.770 66.150s-108.760 13.360-108.760 13.360c39.520 52.830 200.460 103.750 200.460-12.090s-163.940-135.210-262.830-130.790Z"/><path d="M918.290 564.670c-124.230 0-203.390 55.090-203.390 55.090 270.210-66.080 268.620 93.920 332.950 64.120 58.100-26.930-29.970-119.210-129.560-119.210Z"/></symbol>
+  <symbol id="i-installa" viewBox="0 0 24 24"><path d="M7 2h10v20H7zM12 7v7M9 11.500l3 3 3-3"/></symbol>
+  <symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-galleria" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="m4 16 5-5 4 4 2-2 5 5"/><circle cx="15.500" cy="9" r="1.200"/></symbol>
+  <symbol id="i-indietro" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></symbol>
+  <symbol id="i-avanti" viewBox="0 0 24 24"><path d="m10 5 7 7-7 7"/></symbol>
+  <symbol id="i-cestino" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="i-ritaglia" viewBox="0 0 24 24"><path d="M7 2v15h15M2 7h15v15"/></symbol>
+  <symbol id="i-ruota" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5l2 2"/><path d="M19 4v5h-5"/></symbol>
+  <symbol id="i-salva" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-condividi" viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></symbol>
+  <symbol id="i-calendario" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 11h16M8 3v5M16 3v5M12 13v5M9.500 15.500h5"/></symbol>
+  <symbol id="i-tessera" viewBox="0 0 24 24"><path d="M5 2h14v20H5zM8 5.500h8v5H8zM8 13.500h8v5H8z"/></symbol>
+  <symbol id="i-chiudi" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-testo" viewBox="0 0 24 24"><path d="M5 6h14M5 11h14M5 16h9"/></symbol>
+</svg>
+
+<main id="archivio" class="vista">
+  <header class="fascia">
+    <div class="riga"><h1>BentuScanner</h1><claude-share></claude-share><button id="installa"><svg><use href="#i-installa"/></svg>Installa l'app</button></div>
+    <input id="cerca" type="search" placeholder="Cerca per nome o testo" aria-label="Cerca nelle scansioni" hidden>
+    <div id="vuoto" hidden>
+      <svg viewBox="0 0 400 270" role="img" aria-label="Un foglio portato dal vento, inquadrato dallo scanner">
+        <use href="#i-vento" x="-30" y="42" width="290" height="236" class="s-vento"/>
+        <g transform="rotate(8 262 126)"><path d="M192 30h112l34 34v158H192z" class="s-ombra" transform="translate(9 12)"/><path d="M192 30h112l34 34v158H192z" class="s-foglio"/><path d="M304 30v34h34z" class="s-piega"/>
+          <path d="M212 70h70M212 96h104M212 116h98M212 136h104M212 156h62" class="s-righe"/><use href="#i-vento" x="272" y="170" width="48" height="39" class="s-timbro"/></g>
+        <path d="M166 50V28a14 14 0 0 1 14-14h22M342 14h22a14 14 0 0 1 14 14v22M378 214v22a14 14 0 0 1-14 14h-22M202 250h-22a14 14 0 0 1-14-14v-22" class="s-mirino"/>
+      </svg>
+      <p>Fotografa un foglio: trovo i bordi, lo raddrizzo e tolgo le ombre. Libero, senza pubblicità, e le foto restano sul tuo dispositivo.</p>
+    </div>
+  </header>
+  <div id="elenco" class="griglia"></div>
+  <p id="nessuno" class="nota" hidden>Nessuna scansione corrisponde alla ricerca.</p>
+  <p class="nota" id="dove">Foto e PDF restano in questo browser, su questo dispositivo. Se cancelli i dati del browser spariscono: salva in PDF quello che vuoi conservare.</p>
+  <footer class="barra">
+    <button class="primo" data-foto><svg><use href="#i-foto"/></svg>Scansiona</button>
+    <button data-galleria><svg><use href="#i-galleria"/></svg>Galleria</button>
+  </footer>
+</main>
+
+<main id="doc" class="vista" hidden>
+  <header class="fascia">
+    <div class="riga"><button class="icona" data-vai="archivio" aria-label="Torna all'archivio"><svg><use href="#i-indietro"/></svg></button>
+      <span id="doc-info"></span>
+      <button class="icona" id="doc-elimina" aria-label="Elimina il documento"><svg><use href="#i-cestino"/></svg></button></div>
+    <input id="doc-nome" aria-label="Nome del documento" autocomplete="off" spellcheck="false">
+  </header>
+  <div id="consigli" hidden></div>
+  <div id="pagine" class="griglia"></div>
+  <div class="riga aggiungi">
+    <button data-foto><svg><use href="#i-foto"/></svg>Aggiungi pagina</button>
+    <button data-galleria><svg><use href="#i-galleria"/></svg>Dalla galleria</button>
+  </div>
+  <section class="opzioni">
+    <label for="pdf-formato">Formato<select id="pdf-formato"><option value="a4">A4</option><option value="foglio">Come il foglio</option><option value="doppio">Fronte e retro su un A4</option></select></label>
+    <label for="pdf-qualita">Qualità<select id="pdf-qualita"><option value="bassa">Leggera, per email</option><option value="media" selected>Normale</option><option value="alta">Alta, per la stampa</option></select></label>
+    <label for="pdf-testo" class="spunta"><input id="pdf-testo" type="checkbox"><span>Testo selezionabile e ricercabile<small>Il testo si legge qui sul dispositivo, in italiano. La prima volta scarica il lettore, circa 7 MB.</small></span></label>
+  </section>
+  <footer class="barra"><button id="pdf"><svg><use href="#i-salva"/></svg>Salva PDF</button><button class="primo" id="pdf-condividi" hidden><svg><use href="#i-condividi"/></svg>Condividi PDF</button></footer>
+</main>
+
+<main id="pagina" class="vista piena" hidden>
+  <header class="riga testa"><button class="icona" id="pag-indietro" aria-label="Torna al documento"><svg><use href="#i-indietro"/></svg></button>
+    <span id="pag-info"></span>
+    <button class="icona" id="pag-elimina" aria-label="Elimina la pagina"><svg><use href="#i-cestino"/></svg></button></header>
+  <div class="tavolo"><canvas id="tela"></canvas></div>
+  <div class="comandi">
+    <div id="filtri" role="radiogroup" aria-label="Filtro"></div>
+    <div class="cursori">
+      <label for="luce">Luminosità<input id="luce" type="range" min="-50" max="50" step="5"></label>
+      <label for="contrasto">Contrasto<input id="contrasto" type="range" min="-50" max="50" step="5"></label>
+    </div>
+    <div class="scorri">
+      <button id="pag-ritaglia"><svg><use href="#i-ritaglia"/></svg>Ritaglia</button>
+      <button id="pag-ruota"><svg><use href="#i-ruota"/></svg>Ruota</button>
+      <button id="pag-testo"><svg><use href="#i-testo"/></svg>Leggi testo</button>
+      <button id="pag-jpg"><svg><use href="#i-salva"/></svg>Salva JPG</button>
+      <button id="pag-tutte">Filtro su tutte</button>
+    </div>
+  </div>
+</main>
+
+<main id="ritaglio" class="vista piena" hidden>
+  <header class="riga testa"><span>Trascina gli angoli sui bordi del foglio</span></header>
+  <div class="tavolo" id="palco">
+    <canvas id="foto-tela"></canvas><svg id="contorno"><path/></svg>
+    <button class="angolo" aria-label="Angolo in alto a sinistra"></button><button class="angolo" aria-label="Angolo in alto a destra"></button>
+    <button class="angolo" aria-label="Angolo in basso a destra"></button><button class="angolo" aria-label="Angolo in basso a sinistra"></button>
+    <i class="lato"></i><i class="lato"></i><i class="lato"></i><i class="lato"></i>
+    <canvas id="lente" width="260" height="260" hidden></canvas>
+  </div>
+  <footer class="barra"><button id="rit-auto" aria-label="Trova i bordi da solo">Auto</button><button id="rit-intera" aria-label="Usa la foto intera">Intera</button><button class="primo" id="rit-fatto">Fatto</button></footer>
+</main>
+
+<dialog id="testo-finestra" aria-labelledby="testo-titolo"><h2 id="testo-titolo">Testo della pagina</h2><textarea id="testo-letto" readonly aria-labelledby="testo-titolo"></textarea>
+  <div class="riga"><button data-chiudi>Chiudi</button><button id="testo-copia" class="primo">Copia</button></div></dialog>
+<dialog id="pronto" aria-labelledby="pronto-titolo"><h2 id="pronto-titolo" tabindex="-1" autofocus>PDF pronto</h2>
+  <label for="pronto-nome">Nome del file<span class="campo"><input id="pronto-nome" autocomplete="off" spellcheck="false" enterkeyhint="done"><span id="pronto-est">.pdf</span></span></label><p><small id="pronto-info"></small></p>
+  <label id="pronto-anche" for="pronto-archivio" class="spunta" hidden><input id="pronto-archivio" type="checkbox" checked><span>Usa questo nome anche nell'archivio</span></label>
+  <div class="riga"><button data-chiudi>Chiudi</button><button id="pronto-salva"><svg><use href="#i-salva"/></svg>Salva</button><button id="pronto-condividi" class="primo"><svg><use href="#i-condividi"/></svg>Condividi</button></div></dialog>
+<dialog id="evento" aria-labelledby="evento-testa"><h2 id="evento-testa" tabindex="-1" autofocus>Aggiungi al calendario</h2>
+  <label for="evento-titolo">Titolo<input id="evento-titolo" class="testo" autocomplete="off"></label>
+  <label for="evento-data">Giorno<input id="evento-data" class="testo" type="date"></label>
+  <p><small>Controlla la data: è stata letta dalla foto. Google Calendar riceve solo titolo e giorno. Altro calendario crea un file con un promemoria il giorno prima.</small></p>
+  <div class="riga avvolgi"><button data-chiudi>Chiudi</button><button id="evento-file">Altro calendario</button><a id="evento-google" class="primo tasto" target="_blank" rel="noopener">Google Calendar</a></div></dialog>
+<dialog id="installa-finestra" aria-labelledby="installa-titolo"><h2 id="installa-titolo">Installa BentuScanner</h2><p>Si apre come le altre app e funziona anche senza rete.</p><ol id="passi"></ol><p><a id="indirizzo" target="_blank" rel="noopener"></a></p>
+  <div class="riga"><button data-chiudi class="primo">Ho capito</button></div></dialog>
+
+<div id="attesa" role="status" hidden><div><b></b><progress max="1"></progress></div></div>
+<div id="avviso" role="status" hidden><span></span><button hidden>Annulla</button></div>
+<input id="file-foto" type="file" accept="image/*" capture="environment" hidden>
+<input id="file-galleria" type="file" accept="image/*" multiple hidden>
+<script src="scadenze.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
